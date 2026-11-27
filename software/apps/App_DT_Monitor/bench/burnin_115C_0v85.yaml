@@ -9,7 +9,10 @@ stress:
   die_target_c: 115              # outer loop ±1 °C / 30 min, ±3 °C band (SBCCI 2026)
   vccint_v: 0.85                 # closed loop on SYSMON, Kp 0.1 V/V
   duration_h: 37
-  limits: {die_c: 130, iout_a: 3.0, oven_c: 130}
+  # die_c was 130 until fbs SPEC revision 3, whose cap is 120 degC (DS931 Tj max 125 degC, SYSMON
+  # +-5 degC). This plan keeps the 115 degC target of the earlier campaign; new plans use 110/117 degC
+  # (fbs docs/methodology/README.md, M9).
+  limits: {die_c: 120, iout_a: 3.0, oven_c: 130}
 post:
   - wait: {oven: off, until_die_below_c: 70}
   - corners: {same_as: pre}
