@@ -20,7 +20,12 @@ if command -v verilator >/dev/null; then
   aging=$(grep -v '^//' "$top/src/rtl/fbs_aging/files.f" | sed "s#^#$top/#")
   verilator --lint-only -Wall "$fbs/fpga/verilator.vlt" $plat "$fbs/fpga/sim/fbs_sysmon_model.sv" $aging \
     --top-module fbs_aging_top
+  echo "== RTL lint, instrument blocks (Verilator -Wall)"
+  instr=$(grep -v '^//' "$top/src/rtl/aging_instruments/files.f" | sed "s#^#$top/#")
+  for blk in ai_ref_chain ai_null_chain ai_ring_osc ai_probe_gate ai_mmcm_drp; do
+    verilator --lint-only -Wall "$fbs/fpga/verilator.vlt" $instr --top-module "$blk"
+  done
 fi
 echo "== RTL simulation, App_DT_Monitor, analysis"
-"$py" -m pytest -q "$top/sim/test_rtl.py" "$root/software/apps/App_DT_Monitor/tests" "$root/analysis/dt2027" \
+"$py" -m pytest -q "$top/sim/test_rtl.py" "$top/sim/test_instruments.py" "$root/software/apps/App_DT_Monitor/tests" "$root/analysis/dt2027" \
   "$root/analysis/croc_burnin"

@@ -641,4 +641,4 @@ Proposta, a combinar com o colega:
 | WP | Estado | Onde | Notas |
 |---|---|---|---|
 | 6 | feito (2026-11-27), exceto HDEV ao vivo na GUI, M1a multicanal e PDF | `analysis/croc_burnin/` | reproduz os números da PID-214 de [DT]; diferenças e validação do M1a no `README.md` de lá |
-
+| 3 | blocos feitos (2026-11-27), sem integração nem build | `hardware/fpga/xilinx/ultrascale_plus/src/rtl/aging_instruments/` | referência com polaridade alternada, RO, nula, gating com volta da fase, DRP; testes cocotb; G1, HARDSYNC e tabelas de perfil pendentes (`README.md` de lá) |

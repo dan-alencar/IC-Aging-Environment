@@ -251,6 +251,7 @@ truth; §6 lists what this repository builds on it. Update the submodule pointer
   generated `src/constraints/fbs_aging_fixed_pnr.xdc` (V19); the build fails unless its
   `chains.txt` equals `src/constraints/fbs_aging_fixed_pnr_chains.txt`. Do not re-extract it
   (`scripts/extract_fbs_aging_pnr.sh`) without understanding that it resets every baseline.
+- `hardware/fpga/xilinx/ultrascale_plus/src/rtl/aging_instruments/` — WP3 instrument blocks (reference chain with alternating polarity, ring oscillator, null chain, BUFGCE probe gate with phase homing, MMCM DRP profile change). Not in `fbs_aging_top`. Tests: `sim/test_instruments.py`.
 - `software/apps/App_DT_Monitor/` — the burn-in app: plugins for fbs-service (experiment
   `ic_aging.burnin`, oven driver `ic_aging_oven`), a simulator payload model, the Qt window,
   and the `corners`, `oven-test`, `check-board` scripts. Tests: `pytest software/apps/App_DT_Monitor`.
