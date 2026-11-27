@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every check of the fbs-based parts of this repository (no hardware needed):
-#   bindings current, RTL lint and simulation, App_DT_Monitor tests, analysis self-test.
+#   bindings current, RTL lint and simulation, App_DT_Monitor tests, analysis self-tests (dt2027, croc_burnin).
 # Uses the Python of $PY, or the fbs submodule's .venv, or App_DT_Monitor/.venv, or python3; Verilator >= 5.036 and
 # cocotb >= 2.0 for the RTL (skipped if missing).
 set -euo pipefail
@@ -22,4 +22,5 @@ if command -v verilator >/dev/null; then
     --top-module fbs_aging_top
 fi
 echo "== RTL simulation, App_DT_Monitor, analysis"
-"$py" -m pytest -q "$top/sim/test_rtl.py" "$root/software/apps/App_DT_Monitor/tests" "$root/analysis/dt2027"
+"$py" -m pytest -q "$top/sim/test_rtl.py" "$root/software/apps/App_DT_Monitor/tests" "$root/analysis/dt2027" \
+  "$root/analysis/croc_burnin"

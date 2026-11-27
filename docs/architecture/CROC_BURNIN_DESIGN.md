@@ -1,8 +1,8 @@
 # Burn-in do CROC com sensores de auto-tuning: design do aparato
 
 **Rascunho 1, 2026-11-27.** Decisões tomadas com o usuário em 2026-11-27, em duas rodadas
-(inclusão de cada melhoria; depois implementação). Nada aqui foi implementado ainda: este
-documento é a especificação que os pacotes de trabalho (§6) seguem.
+(inclusão de cada melhoria; depois implementação). Este documento é a especificação que os
+pacotes de trabalho (§6) seguem; o que já foi feito está na §14.
 
 Objetivo: medir o envelhecimento do **processador** (CROC + CVE2, não o RCROC) em tempo real,
 antes, durante e depois de um burn-in na RV02A, com os sensores de auto-tuning dentro do SoC e
@@ -633,3 +633,12 @@ Proposta, a combinar com o colega:
   (`github.com/Lucasss-Nogueira/TVLSI---Slack-Scanner`). Desde 2026-11-27 ele inclui o fbs como
   submódulo (`external/fpgaging-board-support`, commit `3ee8c55` daquele repositório). O fbs é
   privado, então o colega precisa de acesso a ele para clonar o submódulo.
+
+---
+
+## 14. Estado da implementação
+
+| WP | Estado | Onde | Notas |
+|---|---|---|---|
+| 6 | feito (2026-11-27), exceto HDEV ao vivo na GUI, M1a multicanal e PDF | `analysis/croc_burnin/` | reproduz os números da PID-214 de [DT]; diferenças e validação do M1a no `README.md` de lá |
+

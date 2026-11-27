@@ -255,6 +255,7 @@ truth; §6 lists what this repository builds on it. Update the submodule pointer
   `ic_aging.burnin`, oven driver `ic_aging_oven`), a simulator payload model, the Qt window,
   and the `corners`, `oven-test`, `check-board` scripts. Tests: `pytest software/apps/App_DT_Monitor`.
 - `analysis/dt2027/sbcci_metrics.py` — SBCCI 2026 metrics for the paper's runs and new sessions.
+- `analysis/croc_burnin/` — WP6 burn-in analysis for `ic_aging.burnin` and `ic_aging.croc_burnin`: primary D&T 2027 method (regressor rule in code: only Tj, VCCINT, RO), differential, M8 oscillator check, M1a state-space secondary, Markdown report (`report.py`). Reproduces the D&T PID-214 numbers (`test_reproduces_dt2027_pid214`). numpy only.
 - `tools/check_fbs.sh` runs all of the above checks.
 
 ## Reference documents
@@ -263,7 +264,7 @@ truth; §6 lists what this repository builds on it. Update the submodule pointer
 - `CONTRIBUTING.md` — guidelines on code style, data hygiene, and lab procedures.
 - `PROTOCOL.md` — serial protocol reference for DUT (Nexys4), Arduino, and PSU.
 - `ARCHITECTURE.md` — design intent behind each subsystem and why decisions were made.
-- `docs/architecture/CROC_BURNIN_DESIGN.md` — design (draft, 2026-11-27) of the next step: CROC98 auto-tuning sensors inside the CROC on `fbs_platform` (`fbs_croc_aging` payload), with the bench, sensor, analysis and SLM/AVS (SLM1–SLM6) improvements from the SBCCI/D&T papers. Work packages WP0–WP9: the CROC payload itself is migrated to the RV02A by a colleague in his own repository (TVLSI---Slack-Scanner, consuming fbs); this repo does the bench, host, analysis, reusable instrument blocks (`aging_instruments/`) and an optional partial payload (WP1p). The interface is the message contract in §13. Methodology per experiment: `external/fpgaging-board-support/docs/methodology/`. Nothing implemented yet.
+- `docs/architecture/CROC_BURNIN_DESIGN.md` — design (draft, 2026-11-27) of the next step: CROC98 auto-tuning sensors inside the CROC on `fbs_platform` (`fbs_croc_aging` payload), with the bench, sensor, analysis and SLM/AVS (SLM1–SLM6) improvements from the SBCCI/D&T papers. Work packages WP0–WP9: the CROC payload itself is migrated to the RV02A by a colleague in his own repository (TVLSI---Slack-Scanner, consuming fbs); this repo does the bench, host, analysis, reusable instrument blocks (`aging_instruments/`) and an optional partial payload (WP1p). The interface is the message contract in §13. Methodology per experiment: `external/fpgaging-board-support/docs/methodology/`. Implementation state: §14 of the design.
 - `docs/onboarding/onboarding.tex` (and `docs/IC_Aging_Environment.pdf`) — 35-page onboarding manual: aging physics, RTL, software, protocols, workstation setup, running an experiment, data analysis, troubleshooting.
 - `hardware/fpga/xilinx/nexys4_ddr/SENSOR_ARCHITECTURE.md` — scientific rationale for the dual-adder sensor design.
 - `hardware/fpga/xilinx/nexys4_ddr/IMPLEMENTATION_ROADMAP.md` — phased checklist; RTL phases 1–2 are done, phases 3–7 (build, validation, data collection) are pending.
