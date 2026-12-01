@@ -1,13 +1,13 @@
 /*
-  ESP32 como receptor UART do sensor de aging (DE10-Lite / MAX10)
+  ESP32 como receptor UART do sensor de aging (DE10-Lite / MAX10) - pacote v2 (C7)
 
-  Pacote enviado pela FPGA (5 bytes, a cada 100 ms, 115200 baud, 8N1):
-    byte 0: 0xAA (sincronismo)
-    byte 1: slack_count[15:8]
-    byte 2: slack_count[7:0]
-    byte 3: status (bit0 alarm, bit1 calibrated, bit2 valid, bit3 sat_hi,
-                    bit4 at_origin, bit5 timeout, bit6 pll_lost, bit7 seq)
-    byte 4: checksum = byte1 ^ byte2 ^ byte3
+  Pacote enviado pela FPGA (15 bytes, little-endian, 115200 baud, 8N1; docs/telemetry_v2.md):
+    0-1   0xA5 0x5A (sincronismo)       2     versao = 2
+    3-4   seq u16 (medidas concluidas)  5-6   count u16 (slack_count, em passos)
+    7     flags: b0 valid b1 sat_hi b2 fora_de_faixa b3 alarm b4 lock b5 pll_lost b6 calibrated
+    8     step_err u8                   9-10  STEP_PS u16 (centesimos de ps)
+    11-12 TSD u16 (reservado, 0)        13-14 CRC16-Modbus dos bytes 0..12
+  Um pacote por medida + heartbeat a cada 1 s (seq repetida: nao entra na estatistica).
 
   Ligacao (tudo em 3,3 V):
     FPGA JP1 pino 1 (PIN_V10, uart_txd)  ->  ESP32 GPIO25 (RX do Serial2)
@@ -21,65 +21,81 @@
 // ------------------------ PARSER (testado no PC) ------------------------
 #include <math.h>
 struct SensorFrame {
-  unsigned int slack_count;
-  unsigned char alarm;
-  unsigned char calibrated;
-  unsigned char valid, sat_hi, at_origin, timeout, pll_lost, seq;
+  unsigned int seq, count, step_x100, tsd;
+  unsigned char valid, sat_hi, out_of_range, alarm, lock, pll_lost, calibrated, step_err;
 };
 
+static unsigned int crc16_modbus_update(unsigned int crc, unsigned char b) {
+  crc ^= b;
+  for (int i = 0; i < 8; i++) crc = (crc & 1) ? ((crc >> 1) ^ 0xA001) : (crc >> 1);
+  return crc & 0xFFFF;
+}
+
 struct FrameParser {
-  unsigned char buf[5];
+  static const unsigned char LEN = 15;
+  unsigned char buf[LEN];
   unsigned char n = 0;
+  unsigned long crc_errors = 0;   // pacotes completos rejeitados (CRC ou versao)
 
-  // Alimenta 1 byte. Devolve true quando um pacote valido foi completado
-  // (preenchido em 'out'). Um 0xAA dentro dos dados nao quebra o sincronismo:
-  // se o checksum nao bater, descarta o 0xAA inicial e continua a partir do
-  // proximo 0xAA que ja estiver no buffer.
+  bool check_and_decode(SensorFrame &o) {
+    unsigned int crc = 0xFFFF;
+    for (int i = 0; i < 13; i++) crc = crc16_modbus_update(crc, buf[i]);
+    if (crc != (unsigned int)(buf[13] | (buf[14] << 8)) || buf[2] != 2) return false;
+    o.seq = buf[3] | (buf[4] << 8);
+    o.count = buf[5] | (buf[6] << 8);
+    unsigned char f = buf[7];
+    o.valid = f & 1; o.sat_hi = (f >> 1) & 1; o.out_of_range = (f >> 2) & 1; o.alarm = (f >> 3) & 1;
+    o.lock = (f >> 4) & 1; o.pll_lost = (f >> 5) & 1; o.calibrated = (f >> 6) & 1;
+    o.step_err = buf[8];
+    o.step_x100 = buf[9] | (buf[10] << 8);
+    o.tsd = buf[11] | (buf[12] << 8);
+    return true;
+  }
+
+  // Alimenta 1 byte. true quando um pacote valido foi completado (em 'out').
+  // Falha de CRC/versao: descarta 1 byte e re-sincroniza no proximo A5 5A ja presente no buffer.
   bool feed(unsigned char b, SensorFrame &out) {
-    if (n == 0 && b != 0xAA) return false;      // espera o sincronismo
+    if (n == 0 && b != 0xA5) return false;
+    if (n == 1 && b != 0x5A) { n = (b == 0xA5) ? 1 : 0; return false; }
     buf[n++] = b;
-    if (n < 5) return false;
-
-    if ((unsigned char)(buf[1] ^ buf[2] ^ buf[3]) == buf[4]) {
-      out.slack_count = ((unsigned int)buf[1] << 8) | buf[2];
-      out.alarm       = buf[3] & 0x01;
-      out.calibrated  = (buf[3] >> 1) & 0x01;
-      out.valid       = (buf[3] >> 2) & 0x01;
-      out.sat_hi      = (buf[3] >> 3) & 0x01;
-      out.at_origin   = (buf[3] >> 4) & 0x01;
-      out.timeout     = (buf[3] >> 5) & 0x01;
-      out.pll_lost    = (buf[3] >> 6) & 0x01;
-      out.seq         = (buf[3] >> 7) & 0x01;
-      n = 0;
-      return true;
-    }
-    // falso sincronismo: procura o proximo 0xAA dentro do que sobrou
+    if (n < LEN) return false;
+    if (check_and_decode(out)) { n = 0; return true; }
+    crc_errors++;
     unsigned char i = 1;
-    while (i < 5 && buf[i] != 0xAA) i++;
-    n = 5 - i;
+    while (i + 1 < LEN && !(buf[i] == 0xA5 && buf[i + 1] == 0x5A)) i++;
+    if (i + 1 >= LEN) { i = (buf[LEN - 1] == 0xA5) ? LEN - 1 : LEN; }
+    n = LEN - i;
     for (unsigned char k = 0; k < n; k++) buf[k] = buf[i + k];
     return false;
   }
 };
-// Estatistica por janela de pacotes: da o sigma (em passos) que o relatorio
-// pede no ensaio H3 (repetibilidade), sem precisar copiar milhares de linhas.
+
+// Estatistica por janela de MEDIDAS (heartbeat nao conta): sigma em passos (ensaio H3),
+// pacotes perdidos pela seq, avisos e step_err.
 struct StatWindow {
-  unsigned long total = 0, n = 0, invalid = 0, flagged = 0, seq_changes = 0;
+  unsigned long total = 0, n = 0, invalid = 0, flagged = 0, lost = 0, step_err_pkts = 0;
   unsigned int mn = 0xFFFF, mx = 0;
   double sum = 0, sumsq = 0;
-  int last_seq = -1;
+  long last_seq = -1;
 
-  void add(const SensorFrame &f) {
-    total++;
-    if (f.sat_hi || f.at_origin || f.timeout || f.pll_lost) flagged++;
-    if (last_seq >= 0 && (int)f.seq != last_seq) seq_changes++;
+  // devolve false se for heartbeat (seq repetida)
+  bool add(const SensorFrame &f) {
+    if (last_seq >= 0) {
+      unsigned int d = (f.seq - (unsigned int)last_seq) & 0xFFFF;
+      if (d == 0) return false;
+      if (d > 1) lost += d - 1;
+    }
     last_seq = f.seq;
-    if (!f.valid) { invalid++; return; }
+    total++;
+    if (f.sat_hi || f.out_of_range || f.pll_lost || !f.lock) flagged++;
+    if (f.step_err) step_err_pkts++;
+    if (!f.valid) { invalid++; return true; }
     n++;
-    if (f.slack_count < mn) mn = f.slack_count;
-    if (f.slack_count > mx) mx = f.slack_count;
-    sum   += f.slack_count;
-    sumsq += (double)f.slack_count * f.slack_count;
+    if (f.count < mn) mn = f.count;
+    if (f.count > mx) mx = f.count;
+    sum   += f.count;
+    sumsq += (double)f.count * f.count;
+    return true;
   }
   double mean()  const { return n ? sum / n : 0.0; }
   double sigma() const {
@@ -87,7 +103,7 @@ struct StatWindow {
     double v = sumsq / n - mean() * mean();
     return v > 0 ? sqrt(v) : 0.0;
   }
-  void reset() { unsigned long keep = last_seq; *this = StatWindow(); last_seq = (int)keep; }
+  void reset() { long keep = last_seq; *this = StatWindow(); last_seq = keep; }
 };
 // ---------------------- FIM DO PARSER (testado no PC) --------------------
 
@@ -95,7 +111,6 @@ struct StatWindow {
 constexpr int      RX_PIN  = 25;        // GPIO25 recebe o TX do FPGA
 constexpr int      TX_PIN  = 26;        // so ocupa a configuracao; NAO ligue nada nele
 constexpr uint32_t BAUD    = 115200;
-constexpr float    STEP_PS = 96.154f;   // 1/8 do periodo do VCO de 1300 MHz (C4); conferir no fit.rpt
 
 FrameParser parser;
 StatWindow  stats;
@@ -118,24 +133,23 @@ void loop() {
     lastData = millis();
     SensorFrame f;
     if (parser.feed(b, f)) {
-      stats.add(f);
+      float step_ps = f.step_x100 / 100.0f;      // vem no proprio pacote (C4 item 3)
+      if (!stats.add(f)) continue;               // heartbeat
 #if PRINT_EACH_FRAME
-      Serial.printf("slack_count=%u (0x%04X) = %.2f ns | valid=%u seq=%u calibrated=%u alarm=%u",
-                    f.slack_count, f.slack_count,
-                    f.slack_count * STEP_PS / 1000.0f,
-                    (unsigned)f.valid, (unsigned)f.seq, (unsigned)f.calibrated, (unsigned)f.alarm);
-      if (!f.valid)     Serial.print(" | INVALIDO");
-      if (f.sat_hi)     Serial.print(" | SATURADO");
-      if (f.at_origin)  Serial.print(" | ALARME_NA_ORIGEM");
-      if (f.timeout)    Serial.print(" | TIMEOUT");
-      if (f.pll_lost)   Serial.print(" | PLL_PERDEU_LOCK");
+      Serial.printf("seq=%u count=%u (0x%04X) = %.2f ns | valid=%u alarm=%u lock=%u calibrated=%u step_err=%u",
+                    f.seq, f.count, f.count, f.count * step_ps / 1000.0f,
+                    (unsigned)f.valid, (unsigned)f.alarm, (unsigned)f.lock, (unsigned)f.calibrated, (unsigned)f.step_err);
+      if (!f.valid)        Serial.print(" | INVALIDO");
+      if (f.sat_hi)        Serial.print(" | SATURADO");
+      if (f.out_of_range)  Serial.print(" | FORA_DE_FAIXA");
+      if (f.pll_lost)      Serial.print(" | PLL_PERDEU_LOCK");
       Serial.println();
 #endif
       if (stats.total >= WINDOW) {
-        Serial.printf("[%lu pacotes] validos=%lu invalidos=%lu | min=%u max=%u media=%.2f sigma=%.2f passos (%.2f ps) | com_aviso=%lu trocas_de_seq=%lu\n",
+        Serial.printf("[%lu medidas] validas=%lu invalidas=%lu | min=%u max=%u media=%.2f sigma=%.2f passos (%.2f ps) | com_aviso=%lu perdidos=%lu step_err=%lu crc_err=%lu passo=%.2f ps\n",
                       stats.total, stats.n, stats.invalid, stats.n ? stats.mn : 0u, stats.mx,
-                      stats.mean(), stats.sigma(), stats.sigma() * STEP_PS,
-                      stats.flagged, stats.seq_changes);
+                      stats.mean(), stats.sigma(), stats.sigma() * step_ps,
+                      stats.flagged, stats.lost, stats.step_err_pkts, parser.crc_errors, step_ps);
         stats.reset();
       }
     }

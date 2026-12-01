@@ -52,7 +52,9 @@ module max10_aging_top #(
     parameter integer T_PS       = 200000,
     parameter integer C_PS       = 2500,
     parameter integer STEP_X1000 = 96154,
-    parameter integer MAX_STEPS  = (T_PS * 1000 + STEP_X1000 / 2) / STEP_X1000
+    parameter integer MAX_STEPS  = (T_PS * 1000 + STEP_X1000 / 2) / STEP_X1000,
+    // C6: amostras consecutivas do catcher_clk exigidas para confirmar o alarme
+    parameter integer ALARM_FILTER_SAMPLES = 4
 )(
     input  wire clk50,               // MAX10_CLK1_50: oscilador on-board de 50 MHz
     input  wire cpu_resetn,           // KEY0: botao fisico, ATIVO EM NIVEL BAIXO
@@ -82,6 +84,10 @@ module max10_aging_top #(
     // pino fisico proprio. Isso tambem resolve os 18 pinos sem
     // atribuicao (16 bits de slack_count + esses 2 probes).
     wire [15:0] slack_count;
+    wire [15:0] meas_seq;
+    wire [7:0]  step_err;
+    wire        scc_lock_ok;
+    wire        alarm_sync_w;
     wire launch_probe;
     wire critical_path_probe;
 
@@ -128,9 +134,11 @@ module max10_aging_top #(
         .T_PS        (T_PS),
         .C_PS        (C_PS),
         .STEP_X1000  (STEP_X1000),
-        .MAX_STEPS   (MAX_STEPS)
+        .MAX_STEPS   (MAX_STEPS),
+        .ALARM_FILTER_SAMPLES (ALARM_FILTER_SAMPLES)
     ) u_scc_controller (
         .scanclk      (clk50),
+        .catcher_clk  (catcher_clk),   // C6: o filtro de alarme roda no dominio do catcher
         .reset        (reset),
         .pll_locked   (pll_locked),   // RECONECTADO -- estava ausente (Connectivity Check confirmou:
                                         // porta nao conectada = amarrada em GND, prendendo rst_i em 1
@@ -142,14 +150,18 @@ module max10_aging_top #(
         .slack_count  (slack_count),
         .calibrated   (calibrated),
         .flags        (scc_flags),
+        .meas_seq     (meas_seq),
+        .step_err     (step_err),
+        .lock_ok      (scc_lock_ok),
         .dbg_idle       (dbg_idle),
         .dbg_step       (dbg_step),
         .dbg_wait_low   (dbg_wait_low),
         .dbg_wait_high  (dbg_wait_high),
         .dbg_done       (dbg_done),
-        .dbg_alarm_sync (dbg_alarm_sync)
+        .dbg_alarm_sync (alarm_sync_w)
     );
 
+    assign dbg_alarm_sync = alarm_sync_w;
     assign dbg_phasedone = pll_phasedone;
 
     // ------------------------------------------------------------------
@@ -199,14 +211,19 @@ module max10_aging_top #(
     uart_packet_sender #(
         .CLK_FREQ_HZ      (50_000_000),
         .BAUD_RATE        (115200),
-        .SEND_INTERVAL_MS (100)
+        .HEARTBEAT_MS     (1000),
+        .STEP_PS_X100     ((STEP_X1000 + 5) / 10)   // 96154 -> 9615 (centesimos de ps)
     ) u_uart_sender (
         .clk          (clk50),
         .reset        (reset),
+        .meas_seq     (meas_seq),
         .slack_count  (slack_count),
         .calibrated   (calibrated),
         .flags        (scc_flags),
-        .alarm        (alarm_w),
+        .alarm        (alarm_sync_w),   // C7: alarm SINCRONIZADO (antes: bruto, de outro dominio)
+        .lock         (scc_lock_ok),
+        .step_err     (step_err),
+        .tsd          (16'h0000),        // reservado p/ F3 (ADC TSD)
         .uart_txd     (uart_txd)
     );
 

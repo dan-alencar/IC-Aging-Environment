@@ -59,6 +59,7 @@ set_global_assignment -name EDA_GENERATE_FUNCTIONAL_NETLIST OFF -section_id eda_
 set_global_assignment -name ENABLE_SIGNALTAP OFF
 set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "23 MM HEAT SINK WITH 200 LFPM AIRFLOW"
 set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
+set_global_assignment -name SYSTEMVERILOG_FILE src/rtl/aging_sensor/alarm_filter.sv
 set_location_assignment PIN_P11 -to clk50
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk50
 set_location_assignment PIN_B8 -to cpu_resetn

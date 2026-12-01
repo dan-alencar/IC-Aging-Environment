@@ -14,10 +14,15 @@
 module scc_loop_tb;
     parameter  integer C_PS = 2500;      // 10000 reproduz o RTL ANTIGO (catcher 10 ns)
     parameter  integer TABLE7_ONLY = 0;  // 1: so a Tabela 7 do relatorio
+    parameter  integer PD_PULSE = 1;     // 1: phasedone cai durante cada passo (como a PLL real); 0: fica em 1 (step_err deve saturar)
     localparam integer T_PS = 200000, STEP_X1000 = 96154;
     localparam integer MAX_STEPS = (T_PS * 1000 + STEP_X1000 / 2) / STEP_X1000;   // 1 volta = 2080 passos
 
     reg scanclk = 0;  always #10 scanclk = ~scanclk;   // 50 MHz
+    // catcher_clk (5 MHz, fase arbitraria em relacao a scanclk) e FF do alarme (C6: o alarme
+    // so muda nas bordas do catcher, como ff_alarm_q do sensor real)
+    reg catcher_clk = 0;  initial begin #3.3; forever #100 catcher_clk = ~catcher_clk; end
+    reg alarm_ff = 0;
     reg reset = 1, pll_locked = 0;
 
     integer d_ps = 17400;           // atraso da cadeia (ps)
@@ -27,23 +32,24 @@ module scc_loop_tb;
 
     wire phasestep, phaseupdown, calibrated, dbg_idle, dbg_step, dbg_wait_low,
          dbg_wait_high, dbg_done, dbg_alarm_sync;
-    wire [15:0] slack_count;
+    wire [15:0] slack_count, meas_seq;
+    wire [7:0]  step_err;
+    wire        lock_ok;
     wire [5:0]  flags;
+    reg         phasedone_r = 1'b1;
 
     // sensor: alarme assincrono ao scanclk (vem do dominio catcher_clk)
-    integer maxdc;
-    reg alarm_r;
-    always @* begin
-        maxdc = (d_ps > C_PS) ? d_ps : C_PS;
-        alarm_r = (p * STEP_X1000 > (T_PS - maxdc) * 1000);
-        if (alarm_dead)  alarm_r = 1'b0;
-        if (alarm_force) alarm_r = 1'b1;
-    end
+    wire alarm_r = alarm_force ? 1'b1 :
+                   alarm_dead  ? 1'b0 :
+                   (p * STEP_X1000 > (T_PS - ((d_ps > C_PS) ? d_ps : C_PS)) * 1000);
+
+    always @(posedge catcher_clk) alarm_ff <= alarm_r;
 
     scc_controller #(.T_PS(T_PS), .C_PS(C_PS), .STEP_X1000(STEP_X1000),
                      .GAP_CYCLES(300), .SETTLE_CYCLES(64))   // MAX_STEPS: default derivado de T/passo
-    dut (.scanclk(scanclk), .reset(reset), .pll_locked(pll_locked),
-         .alarm(alarm_r), .phasedone(1'b1),
+    dut (.scanclk(scanclk), .catcher_clk(catcher_clk), .reset(reset), .pll_locked(pll_locked),
+         .alarm(alarm_ff), .phasedone(phasedone_r),
+         .meas_seq(meas_seq), .step_err(step_err), .lock_ok(lock_ok),
          .phasestep(phasestep), .phaseupdown(phaseupdown),
          .slack_count(slack_count), .calibrated(calibrated), .flags(flags),
          .dbg_idle(dbg_idle), .dbg_step(dbg_step), .dbg_wait_low(dbg_wait_low),
@@ -65,6 +71,17 @@ module scc_loop_tb;
         end else if (phasestep) hi_len <= hi_len + 1;
         if (!phasestep && ps_d && hi_len < 2) begin proto_err = proto_err + 1;
             $display("ERRO protocolo: phasestep alto so %0d ciclos", hi_len); end
+    end
+
+    // phasedone: cai 3 ciclos apos o pedido e volta 6 ciclos depois (como a PLL real)
+    integer pd_cnt = 0;
+    always @(posedge scanclk) begin
+        if (PD_PULSE == 0) phasedone_r <= 1'b1;
+        else begin
+            if (phasestep && !ps_d) pd_cnt <= 1;
+            else if (pd_cnt != 0) pd_cnt <= (pd_cnt == 10) ? 0 : pd_cnt + 1;
+            phasedone_r <= !(pd_cnt >= 3 && pd_cnt <= 8);
+        end
     end
 
     // lock perdido => a PLL reinicia a fase (hipotese do modelo, ver cabecalho)
@@ -121,6 +138,10 @@ module scc_loop_tb;
                 $display("FALHA: T1 varredura %0d deu %0d (esperado %0d)", n20, slack_count, k); end
         end
         check(flags[4:1] == 4'b0000, "T1 sem flags de erro apos 20 varreduras");
+        // C7: meas_seq conta as medicoes concluidas (aqui: 20 varreduras desde o inicio)
+        check(meas_seq == 20, "C7 meas_seq == 20 apos 20 medicoes");
+        check(lock_ok, "C7 lock_ok = 1 com PLL travada");
+        check(PD_PULSE == 0 || step_err == 0, "C7 step_err = 0 quando phasedone cai em cada passo");
         $display("T1: 20 varreduras consecutivas, todas k=%0d", k);
 
         // relatorio C2 (b): degrau de +500 ps em d -> contagem cai de 5 ou 6 passos (500/96,154 = 5,2)
@@ -222,6 +243,7 @@ module scc_loop_tb;
             end
         end
 
+        if (PD_PULSE == 0) check(step_err == 8'hFF, "C7 step_err satura em 255 quando phasedone nunca cai");
         check(proto_err == 0, "protocolo phasestep (>=2 ciclos alto, >=8 entre pedidos)");
         $display("\nChecks: %0d  Erros: %0d", checks, errors);
         if (errors == 0) $display("PASS"); else $display("FAIL");

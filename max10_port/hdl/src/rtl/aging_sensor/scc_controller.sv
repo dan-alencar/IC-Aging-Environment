@@ -44,14 +44,22 @@
 //     sys_clk/psclk/catcher_clk ainda sao invalidos. Agora o controlador
 //     so sai do reset com pll_locked estavel.
 //
-// [B] FILTRO DE ALARME  -- (revisao anterior, JA VALIDADA)
+// [B] FILTRO DE ALARME  -- (revisao anterior, VALIDADA; REFEITO no C6, ver abaixo)
 //     O ff_alarm_q do aging_sensor_core nao e latching, e o antigo
 //     S_IDLE fazia uma unica leitura de alarm_sync antes de cair em
 //     S_DONE (terminal). Um unico bit espurio congelava a calibracao.
-//     Agora exige-se ALARM_FILTER_CYCLES amostras consecutivas. Isso e
-//     seguro porque um alarme legitimo e persistente (o registrador
-//     'launch' comuta a cada ciclo, entao a divergencia se repete em
-//     todo ciclo).
+//     Agora exige-se ALARM_FILTER_SAMPLES amostras CONSECUTIVAS DO CATCHER
+//     (C6: antes eram 16 ciclos de 50 MHz = ~1,6 amostras independentes,
+//     porque o alarme so muda a cada ciclo do catcher_clk de 5 MHz). O filtro
+//     roda no dominio do catcher (alarm_filter.sv) e so o resultado e
+//     sincronizado. Isso e seguro porque um alarme legitimo e persistente
+//     (o registrador 'launch' comuta a cada ciclo, entao a divergencia se
+//     repete em todo ciclo).
+//     Como o resultado do filtro demora N amostras (N x 200 ns = N x 10 ciclos
+//     de scanclk), o controlador NAO avanca a fase enquanto houver um
+//     CANDIDATO a alarme (alarm_sync = 1 e filtro ainda nao confirmou): ele
+//     segura o passo ate confirmar (-> trava a medida exatamente neste passo)
+//     ou ate o alarme cair (-> era ruido, retoma a varredura).
 //     >> Confirmado em placa: alarm, alarm_sync, calibrated e dbg_done
 //        permaneceram em 0. O falso alarme acabou.
 //
@@ -105,9 +113,10 @@
 module scc_controller #(
     parameter integer COUNT_WIDTH = 16,  // largura do contador de incrementos de fase
 
-    // Amostras CONSECUTIVAS de alarm_sync == 1 exigidas antes de
-    // declarar a medicao concluida (filtra capturas metaestaveis)
-    parameter integer ALARM_FILTER_CYCLES = 16,
+    // C6: amostras CONSECUTIVAS do catcher_clk com alarme = 1 exigidas antes de
+    // declarar a medicao concluida (filtra capturas metaestaveis). Cada amostra
+    // dura T_CATCHER = T_PS (um periodo de catcher_clk), nao um ciclo de 50 MHz.
+    parameter integer ALARM_FILTER_SAMPLES = 4,
 
     // [C] Temporizacao do handshake, em ciclos de scanclk (VALIDADA em placa).
     parameter integer STEP_HIGH_CYCLES = 4,
@@ -134,6 +143,7 @@ module scc_controller #(
     parameter integer SETTLE_CYCLES = 64
 )(
     input  wire                     scanclk,      // mesmo clock usado como scanclk da PLL (clk50)
+    input  wire                     catcher_clk,  // clk[2] da PLL: dominio do alarme (filtro C6)
     input  wire                     reset,        // reset assincrono, ativo em nivel alto
     input  wire                     pll_locked,   // saida 'locked' da ALTPLL
     input  wire                     alarm,        // saida do aging_sensor_core (dominio catcher_clk)
@@ -144,6 +154,9 @@ module scc_controller #(
     output reg  [COUNT_WIDTH-1:0]   slack_count,  // ultimo numero medido (travado); so confie se flags.valid=1
     output reg                      calibrated,   // 1 apos a primeira medicao VALIDA
     output wire [5:0]               flags,        // ver cabecalho
+    output reg  [15:0]              meas_seq,     // C7: medicoes concluidas (u16, da a volta); amarra pacote <-> medida
+    output reg  [7:0]               step_err,     // C7: passos SEM phasedone observado (satura em 255; informativo)
+    output wire                     lock_ok,      // pll_locked sincronizado em scanclk
 
     // Saidas de depuracao
     output wire                     dbg_idle,
@@ -192,22 +205,30 @@ module scc_controller #(
     assign dbg_alarm_sync = alarm_sync;
 
     // ------------------------------------------------------------------
-    // [B] Filtro de alarme: amostras CONSECUTIVAS de alarm_sync
+    // [B]/C6 Filtro de alarme: ALARM_FILTER_SAMPLES amostras consecutivas
+    // do catcher_clk (dominio clk[2]); so o resultado (1 bit) e sincronizado.
+    // (A reconfirmacao de que ff_alarm_q e o ramo 'alarm' fica a cargo do top.)
     // ------------------------------------------------------------------
-    localparam integer FILT_W = 5;
+    wire alarm_ok_c;      // dominio catcher_clk
 
-    reg [FILT_W-1:0] alarm_cnt;
-    wire alarm_stable = (alarm_cnt >= ALARM_FILTER_CYCLES[FILT_W-1:0]);
+    alarm_filter #(.SAMPLES(ALARM_FILTER_SAMPLES)) u_alarm_filter (
+        .clk      (catcher_clk),
+        .alarm_in (alarm),
+        .alarm_ok (alarm_ok_c)
+    );
 
+    reg ok_meta, alarm_stable;
     always @(posedge scanclk or posedge rst_i) begin
-        if (rst_i)
-            alarm_cnt <= {FILT_W{1'b0}};
-        else if (alarm_sync) begin
-            if (alarm_cnt != {FILT_W{1'b1}})
-                alarm_cnt <= alarm_cnt + 1'b1;
-        end else
-            alarm_cnt <= {FILT_W{1'b0}};
+        if (rst_i) begin
+            ok_meta      <= 1'b0;
+            alarm_stable <= 1'b0;
+        end else begin
+            ok_meta      <= alarm_ok_c;
+            alarm_stable <= ok_meta;
+        end
     end
+
+    assign lock_ok = locked_sync;
 
     // ------------------------------------------------------------------
     // Diagnostico: phasedone alguma vez caiu? (posedge e negedge)
@@ -252,6 +273,22 @@ module scc_controller #(
     assign dbg_step      = (state == S_ASSERT_STEP);
     assign dbg_wait_high = (state == S_WAIT_HIGH);
 
+    // C7: phasedone caiu DURANTE o passo atual? (limpa em S_IDLE; posedge e negedge)
+    reg step_pd_p, step_pd_n;
+    wire in_step = (state == S_ASSERT_STEP) | (state == S_WAIT_HIGH);
+
+    always @(posedge scanclk or posedge rst_i) begin
+        if (rst_i)                       step_pd_p <= 1'b0;
+        else if (state == S_IDLE)        step_pd_p <= 1'b0;
+        else if (in_step && !phasedone)  step_pd_p <= 1'b1;
+    end
+
+    always @(negedge scanclk or posedge rst_i) begin
+        if (rst_i)                       step_pd_n <= 1'b0;
+        else if (state == S_IDLE)        step_pd_n <= 1'b0;
+        else if (in_step && !phasedone)  step_pd_n <= 1'b1;
+    end
+
     always @(posedge scanclk or posedge rst_i) begin
         if (rst_i) state <= S_GAP;
         else       state <= next_state;
@@ -267,6 +304,8 @@ module scc_controller #(
                 if (!returning) begin
                     if (alarm_stable || steps >= MAX_STEPS[COUNT_WIDTH-1:0])
                         next_state = S_LATCH;
+                    else if (alarm_sync)
+                        next_state = S_IDLE;        // C6: candidato a alarme -> segura a fase ate confirmar ou cair
                     else
                         next_state = S_ASSERT_STEP;
                 end else begin
@@ -372,13 +411,23 @@ module scc_controller #(
             seq         <= 1'b0;
             had_lock    <= 1'b0;
             pll_lost    <= 1'b0;
+            meas_seq    <= 16'd0;
+            step_err    <= 8'd0;
         end else begin
             had_lock <= had_lock | locked_sync;
+
+            // C7: passo concluido sem NENHUM phasedone baixo observado (nas duas bordas
+            // de scanclk) -> contador saturante. Informativo: um pulso de phasedone mais
+            // curto que meio ciclo de scanclk tambem conta aqui (ver docs/telemetry_v2.md).
+            if (state == S_WAIT_HIGH && next_state == S_COOLDOWN &&
+                !(step_pd_p | step_pd_n) && step_err != 8'hFF)
+                step_err <= step_err + 8'd1;
             if (had_lock & ~locked_sync)
                 pll_lost <= 1'b1;
 
             if (state == S_LATCH) begin
                 seq       <= ~seq;
+                meas_seq  <= meas_seq + 16'd1;
                 timeout_f <= lat_timeout;
                 at_origin <= ~lat_timeout & (steps == {COUNT_WIDTH{1'b0}});
                 sat_hi    <= num_ok & sat_now;
