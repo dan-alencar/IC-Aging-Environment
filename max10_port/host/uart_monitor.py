@@ -23,6 +23,8 @@ Uso:
     python uart_monitor.py COM5                # Windows
     python uart_monitor.py /dev/ttyUSB0        # Linux
     python uart_monitor.py COM5 --csv log.csv  # grava tambem em CSV
+    python uart_monitor.py COM5 --live --csv log.csv   # janela AO VIVO (grafico, flags, taxa, perdas) + CSV
+    python uart_monitor.py --live --demo       # a mesma janela com dados simulados, sem placa
 
 Requer: pip install pyserial   (so para ler a porta; --selftest/--simulate nao precisam)
 """
@@ -276,11 +278,144 @@ def run(port, baud, csv_path):
             fh.close()
 
 
+def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0):
+    """Janela ao vivo (item 3.3): slack ao longo do tempo, histograma da leitura, flags, taxa e perdas.
+    Le a serial numa thread e grava o CSV ao mesmo tempo (so um programa na porta).
+    demo=True usa dados simulados (sem placa). seconds/png: encerra sozinho e salva um instantaneo (teste sem janela)."""
+    import collections, threading, time
+    import matplotlib
+    if png:
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    lock = threading.Lock()
+    pts = collections.deque(maxlen=60000)          # (t, count, slack_ns)
+    st = {"last": None, "total": 0, "ok": 0, "bad": 0, "t_last": None, "lost": 0, "hb": 0, "err": None}
+    stop = threading.Event()
+    t0 = time.time()
+    w = fh = None
+    if csv_path:
+        fh = open(csv_path, "a", newline="", encoding="utf-8"); w = csv.writer(fh)
+        if fh.tell() == 0:
+            w.writerow(CSV_HEADER)
+
+    def consume(frames, disc, tr):
+        now = time.time()
+        with lock:
+            st["bad"] += disc
+            for f in frames:
+                tr.update(f); st["ok"] += 1; st["lost"] = tr.lost
+                st["last"], st["t_last"] = f, now
+                if f.get("heartbeat"):
+                    st["hb"] += 1
+                else:
+                    pts.append((now - t0, f["count"], f["count"] * f["step_ps"] / 1000.0))
+                if w:
+                    w.writerow(csv_row(datetime.now().isoformat(timespec="milliseconds"), f))
+        if fh:
+            fh.flush()
+
+    def reader():
+        tr, buf = SeqTracker(), bytearray()
+        try:
+            if demo:
+                random.seed(3); seq = 0; nxt = time.time()
+                while not stop.is_set():
+                    raw = bytearray()
+                    for _ in range(12):
+                        seq += 1
+                        if random.random() < 0.002:
+                            seq += 1                                  # perda simulada
+                        raw += build_frame(seq, 1870 + (1 if random.random() < 0.07 else 0), 0x59)
+                    buf.extend(raw); fr, disc = parse_frames(buf); consume(fr, disc, tr)
+                    nxt += 0.052; time.sleep(max(0.0, nxt - time.time()))
+            else:
+                import serial
+                ser = serial.Serial(port, baud, timeout=0.2)
+                while not stop.is_set():
+                    d = ser.read(256)
+                    if d:
+                        with lock:
+                            st["total"] += len(d)
+                        buf.extend(d); fr, disc = parse_frames(buf); consume(fr, disc, tr)
+                ser.close()
+        except Exception as e:                                         # porta ocupada, cabo solto etc.
+            with lock:
+                st["err"] = f"{type(e).__name__}: {e}"
+
+    th = threading.Thread(target=reader, daemon=True); th.start()
+
+    fig = plt.figure(figsize=(14, 6.5), constrained_layout=True)
+    gs = fig.add_gridspec(2, 3, height_ratios=[3, 2])
+    ax1 = fig.add_subplot(gs[0, :2]); ax2 = fig.add_subplot(gs[1, :2]); ax3 = fig.add_subplot(gs[:, 2]); ax3.axis("off")
+    fig.suptitle("Sensor de envelhecimento (MAX10) - ao vivo" + ("  [DEMONSTRACAO: dados simulados]" if demo else f"  [{port}]"))
+    dots, = ax1.plot([], [], ".", ms=2, alpha=.35, label="cada medida"); line, = ax1.plot([], [], lw=1.6, color="C3", label="media de 50 medidas"); ax1.legend(loc="upper left", fontsize=8); ax1.set_ylabel("slack estimado (ns)"); ax1.set_xlabel("segundos atras"); ax1.grid(alpha=.3)
+    txt = ax3.text(0, 1, "", va="top", family="monospace", fontsize=10)
+
+    def update(_=None):
+        now = time.time() - t0
+        with lock:
+            data = [x for x in list(pts)[-8000:] if now - x[0] <= window_s]
+            last, s = st["last"], dict(st)
+        if data:
+            xs = [x[0] - now for x in data]; ys = [x[2] for x in data]
+            dots.set_data(xs, ys)
+            k = 50; ma = [sum(ys[max(0, i - k + 1):i + 1]) / len(ys[max(0, i - k + 1):i + 1]) for i in range(len(ys))] if len(ys) < 3000 else ys
+            line.set_data(xs, ma); ax1.set_xlim(-window_s, 0)
+            lo, hi = min(ys), max(ys); pad = max(0.05, (hi - lo) * 0.3); ax1.set_ylim(lo - pad, hi + pad)
+            cs = [x[1] for x in data[-2000:]]; ax2.clear()
+            a, b = min(cs), max(cs); ax2.bar(range(a, b + 1), [cs.count(k) for k in range(a, b + 1)], width=.8)
+            ax2.set_xticks(range(a, b + 1)); ax2.set_xlabel("leitura (passos)"); ax2.set_ylabel("ocorrencias (ultimas 2000)")
+            mean = sum(cs) / len(cs); sig = (sum((c - mean) ** 2 for c in cs) / len(cs)) ** 0.5
+            ax2.set_title(f"media {mean:.2f}  sigma {sig:.2f} passos ({sig * 96.154:.0f} ps)", fontsize=9)
+        L = []
+        if s["err"]:
+            import textwrap; L += ["ERRO NA SERIAL:"] + textwrap.wrap(s["err"], 40) + ["(porta ocupada? cabo solto?)", ""]
+        if last:
+            idle = time.time() - s["t_last"]
+            n = last["count"]; slack = n * last["step_ps"] / 1000.0
+            L += [f"seq      {last['seq']}", f"count    {n} (0x{n:04X})", f"slack    {slack:.2f} ns", f"passo    {last['step_ps']:.2f} ps", ""]
+            for k in ("valid", "lock", "calibrated", "alarm"):
+                L.append(f"{k:11s}{'sim' if last[k] else 'NAO'}")
+            alerts = [k for k in ("sat_hi", "out_of_range", "pll_lost") if last[k]] + (["step_err=%d" % last["step_err"]] if last["step_err"] else [])
+            L += ["", "AVISOS: " + (", ".join(alerts) if alerts else "nenhum")]
+            L += ["", f"pacotes ok     {s['ok']}", f"perdidos (seq) {s['lost']}", f"bytes descart. {s['bad']}", f"heartbeats     {s['hb']}",
+                  f"taxa media     {s['ok'] / max(1e-3, time.time() - t0):.0f} pac/s", f"tsd (nucleo)   {last['tsd']} (reservado)"]
+            if idle > 2:
+                L += ["", f"*** SEM DADOS HA {idle:.0f} s ***"]
+        elif not s["err"]:
+            L += ["aguardando pacotes...", f"bytes recebidos: {s['total']}", "", "(sem bytes: confira o cabo,", "a ESP32 em modo ponte e a porta)"]
+        txt.set_text("\n".join(L))
+
+    try:
+        if png:
+            end = time.time() + max(seconds, 1.0)
+            while time.time() < end:
+                time.sleep(0.25)
+            update(); fig.savefig(png, dpi=110); print("salvo:", png)
+        else:
+            from matplotlib.animation import FuncAnimation
+            _anim = FuncAnimation(fig, update, interval=250, cache_frame_data=False)
+            if seconds:
+                fig.canvas.new_timer(interval=int(seconds * 1000)).start()
+            plt.show()
+    finally:
+        stop.set(); th.join(timeout=1.5)
+        if fh:
+            fh.close()
+        print(f"Encerrado. pacotes ok={st['ok']} perdidos={st['lost']} bytes descartados={st['bad']}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", nargs="?", help="porta serial, ex.: COM5 ou /dev/ttyUSB0")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--csv", help="arquivo CSV para registrar as leituras")
+    ap.add_argument("--live", action="store_true", help="janela ao vivo (grafico, flags, taxa, perdas); grava o --csv ao mesmo tempo")
+    ap.add_argument("--demo", action="store_true", help="com --live: usa dados simulados, sem placa")
+    ap.add_argument("--seconds", type=float, default=0.0, help="com --live --png: duracao do instantaneo")
+    ap.add_argument("--png", help="com --live: nao abre janela; salva um instantaneo apos --seconds")
     ap.add_argument("--selftest", action="store_true", help="testa o decodificador sem a placa")
     ap.add_argument("--simulate", type=int, metavar="N", help="decodifica N pacotes simulados (sem a placa)")
     a = ap.parse_args()
@@ -288,6 +423,10 @@ def main():
         sys.exit(selftest())
     if a.simulate:
         sys.exit(simulate(a.simulate, a.csv))
+    if a.live:
+        if not a.port and not a.demo:
+            ap.error("informe a porta serial (ou use --demo)")
+        sys.exit(live(a.port, a.baud, a.csv, a.demo, a.seconds, a.png))
     if not a.port:
         ap.error("informe a porta serial (ou use --selftest / --simulate N)")
     run(a.port, a.baud, a.csv)

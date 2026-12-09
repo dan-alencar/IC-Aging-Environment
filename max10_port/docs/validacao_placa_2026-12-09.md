@@ -33,3 +33,10 @@ Repetibilidade: mesmo `.sof` reprogramado 4×: 1840,17 / 1840,18 / 1840,18 / 184
 
 ## Verificação (C5)
 `scripts/run_sim.sh`: 20/20 testes; `scripts/mutation_check.sh`: 16/16 mutantes detectados (Icarus 13.0, modelos comportamentais).
+
+## Monitor ao vivo (`uart_monitor.py PORTA --live --csv ARQ.csv`, item 3.3)
+Janela que atualiza em tempo real (slack em ns com média móvel, histograma da leitura, flags, avisos, taxa, perdas por `seq`, bytes descartados,
+heartbeats) e grava o CSV ao mesmo tempo. `--live --demo` usa dados simulados (sem placa); `--live --png ARQ --seconds N` salva um instantâneo.
+Teste na placa (30 s): 6368 medições, todas `valid=1`/`lock=1`/`calibrated=1`/`step_err=0`; leitura 1870 (86%) e 1871 (14%), sigma 0,34 passos;
+`slack_ns` = 179,800 ns. Um único salto de `seq` de 519 pacotes (lacuna de ≈2,15 s sem dados), compatível com mau contato momentâneo no cabo da
+ESP32 (hipótese; não confirmada). A janela exibe "SEM DADOS HÁ x s" e o contador de perdas quando isso ocorre.
