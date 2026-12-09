@@ -9,6 +9,8 @@ hdl/artifacts/
 *_nativelink_simulation.rpt
 *.sof
 *.pof
+# ...exceto os bitstreams guardados de proposito (build_bitstream.sh --bitstream), um por campanha
+!hdl/bitstreams/*.sof
 
 # Questa/ModelSim generated output (NativeLink)
 hdl/simulation/
@@ -16,3 +18,7 @@ hdl/simulation/
 # Editor/tool backups
 *.bak
 *.bak[0-9]*
+
+# Backups criados pelos scripts de posicionamento do sensor
+*.before_sensor_placement
+*.before_back_annotate
