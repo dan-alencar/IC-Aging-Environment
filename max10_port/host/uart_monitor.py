@@ -119,7 +119,7 @@ def fmt(f):
         warn.append(f"step_err={f['step_err']}")
     if not f["lock"]:
         warn.append("sem_lock")
-    return (f"seq={f['seq']} count={n} (0x{n:04X}) = {n * f['step_ps'] / 100:.2f} ns | "
+    return (f"seq={f['seq']} count={n} (0x{n:04X}) = {n * f['step_ps'] / 1000:.2f} ns | "
             f"valid={f['valid']} alarm={f['alarm']} calibrated={f['calibrated']} lock={f['lock']}"
             + (" | HB" if f.get("heartbeat") else "")
             + (f" | perdidos={f['lost_packets']}" if f.get("lost_packets") else "")
@@ -127,7 +127,7 @@ def fmt(f):
 
 
 def csv_row(ts, f):
-    return [ts, f["seq"], f["count"], f"{f['count'] * f['step_ps'] / 100:.3f}", f["valid"], f["sat_hi"],
+    return [ts, f["seq"], f["count"], f"{f['count'] * f['step_ps'] / 1000:.3f}", f["valid"], f["sat_hi"],
             f["out_of_range"], f["alarm"], f["lock"], f["pll_lost"], f["calibrated"], f["step_err"],
             f"{f['step_ps']:.2f}", f["tsd"], f["lost_packets"], f["heartbeat"]]
 
@@ -152,6 +152,9 @@ def selftest():
           and fr[0]["lock"] == 1 and fr[0]["calibrated"] == 1
           and fr[0]["step_ps"] == 96.15 and fr[0]["step_err"] == 0)
     print("     ", fmt(SeqTracker().update(fr[0])))
+    _f = SeqTracker().update(fr[0])
+    check("slack em ns: 1900 x 96,15 ps = 182,69 ns (texto e CSV; step_ps ja vem em ps)",
+          "= 182.69 ns" in fmt(_f) and csv_row("t", _f)[3] == "182.685")
     check("build_frame reproduz byte a byte o pacote do RTL",
           build_frame(1, 1900, 0b01010001, 0, 9615) == bytearray.fromhex("a55a0201006c0751008f2500004bc9"))
 

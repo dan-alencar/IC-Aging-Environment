@@ -42,7 +42,16 @@ comparação (posição, pinos, dispersão, de onde vem a diferença). Resultado
 - "De onde vem a diferença": `posição` > 0 = a trava falhou; `pino` > 0 = permutação de pino (o caso medido); `só rota` > 0 = IC diferente com mesmo pino (o que o Lite não trava).
 - "DISPERSÃO ... ps" contra 24,0 ps (passo/4).
 
-## Opções se a dispersão continuar alta (decisão com o orientador)
+## Opções se a dispersão continuar alta (decisão: opção 1, política, adotada em 09/12/2026)
 1. **Política**: um `.sof` por campanha + leitura de referência no início (não reduz a dispersão; a torna irrelevante para o envelhecimento).
 2. **Variante B** se a hipótese do pino se confirmar.
 3. **Cadeia de carry (M1)**: a ligação entre estágios é fixa no silício, sem escolha de pino. Pacote `CARRY_arquivos.zip` guardado, não aplicado.
+
+## Política adotada (09/12/2026): um `.sof` por campanha
+Decisão: toda campanha de medição (variação de temperatura, tensão, envelhecimento) usa **um único `.sof`**, gravado uma vez e sem
+recompilar durante a campanha; o primeiro trecho de cada campanha é a **leitura de referência** (baseline) com o `.sof` em condição nominal.
+Comparações entre campanhas só valem em variação relativa à referência da própria campanha, nunca em valor absoluto entre `.sof` diferentes.
+Evidência: o mesmo `.sof` reprogramado 4 vezes deu 1840,17 / 1840,18 / 1840,18 / 1840,18 passos (dispersão de 1 ps); a posição das 50 LUTs é
+idêntica em todas as compilações. A dispersão entre **recompilações** (7597 ps; 631 ps com `PIN_MODE=1`) é uma propriedade conhecida do
+Fitter do Quartus Lite e fica **contornada pela política**: como nenhuma campanha recompila, ela não entra nos resultados. Nenhuma
+redução adicional é necessária; `PIN_MODE=1` e a cadeia de carry (acima) ficam como alternativas registradas, não adotadas.

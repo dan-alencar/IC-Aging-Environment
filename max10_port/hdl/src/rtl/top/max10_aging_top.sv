@@ -48,7 +48,9 @@ module max10_aging_top #(
     parameter integer ALARM_FILTER_SAMPLES = 4,
     // C8 (EXPERIMENTAL): 0 = cadeia atual (so dataa); 1 = as 4 entradas de cada LUT ligadas ao mesmo no.
     // Ver critical_path_chain.sv. Padrao 0 = netlist identico ao validado em placa.
-    parameter integer CHAIN_PIN_MODE = 0
+    parameter integer CHAIN_PIN_MODE = 0,
+    // Numero de inversores do caminho critico (item 1.3 do checklist: DUTs de tamanhos diferentes). Padrao 50 = validado.
+    parameter integer CHAIN_STAGES   = 50
 )(
     input  wire clk50,               // MAX10_CLK1_50: oscilador on-board de 50 MHz
     input  wire cpu_resetn,           // KEY0: botao fisico, ATIVO EM NIVEL BAIXO
@@ -175,7 +177,7 @@ module max10_aging_top #(
 
     // Caminho critico: cadeia de 50 inversores (LUTs WYSIWYG)
     critical_path_chain #(
-        .NUM_STAGES (50),
+        .NUM_STAGES (CHAIN_STAGES),
         .PIN_MODE   (CHAIN_PIN_MODE)
     ) u_critical_path (
         .in  (launch),
