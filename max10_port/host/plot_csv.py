@@ -9,7 +9,10 @@ a = ap.parse_args()
 if not a.show:
     matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-rows = [r for r in csv.DictReader(open(a.csv, newline="", encoding="utf-8")) if r["heartbeat"] != "1" and r["valid"] == "1"]
+rows = [r for r in csv.DictReader(open(a.csv, newline="", encoding="utf-8")) if r.get("heartbeat", "0") != "1" and r["valid"] == "1"]
+for r in rows:                       # CSV --compat-csv: nao tem a coluna 'count' (e dut_slack)
+    r.setdefault("count", r.get("dut_slack", ""))
+rows = [r for r in rows if r["count"] != ""]
 if not rows:
     raise SystemExit("sem medicoes validas no CSV")
 cnt = [int(r["count"]) for r in rows]; sl = [float(r["slack_ns"]) for r in rows]

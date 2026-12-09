@@ -1,1 +1,4 @@
 *.pdf binary
+
+# Scripts de shell do max10_port: LF mesmo em checkout no Windows (senao quebram no WSL/Git Bash/Linux)
+max10_port/**/*.sh text eol=lf

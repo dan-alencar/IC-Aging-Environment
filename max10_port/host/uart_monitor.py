@@ -23,6 +23,7 @@ Uso:
     python uart_monitor.py COM5                # Windows
     python uart_monitor.py /dev/ttyUSB0        # Linux
     python uart_monitor.py COM5 --csv log.csv  # grava tambem em CSV
+    python uart_monitor.py COM5 --csv log.csv --compat-csv   # CSV no formato do pipeline do Artix-7 (metadata em log.csv.meta.txt)
     python uart_monitor.py COM5 --live --csv log.csv   # janela AO VIVO (grafico, flags, taxa, perdas) + CSV
     python uart_monitor.py --live --demo       # a mesma janela com dados simulados, sem placa
 
@@ -111,6 +112,50 @@ class SeqTracker:
         f["lost_packets"] = self.lost
         return f
 
+# Formato compativel com o pipeline do Artix-7 (App_*/logger.py): mesmas 9 primeiras colunas, na mesma ordem.
+# oven_*/psu_*/dut_volt ficam vazios (a MAX10 nao mede); dut_slack = contagem (k) quando a leitura e valida.
+# As colunas extras da MAX10 vem DEPOIS, entao leitores por nome/posicao das 9 primeiras continuam funcionando.
+COMPAT_HEADER = ["time_sec", "oven_temp_c", "oven_setpoint_c", "oven_output_pct", "psu_voltage_v",
+                 "psu_current_a", "dut_temp_c", "dut_slack", "dut_volt",
+                 "seq", "valid", "sat_hi", "out_of_range", "alarm", "lock", "pll_lost", "calibrated",
+                 "step_err", "step_ps", "slack_ns", "lost_packets", "tsd"]
+
+
+def compat_row(t_sec, f):
+    """Linha no formato compativel com o Artix. t_sec = segundos desde o inicio da captura."""
+    valid = f["valid"] and not f["out_of_range"]
+    return [f"{t_sec:.3f}", "", "", "", "", "", f["tsd"] if f["tsd"] else "",
+            f["count"] if valid else "", "",
+            f["seq"], f["valid"], f["sat_hi"], f["out_of_range"], f["alarm"], f["lock"], f["pll_lost"],
+            f["calibrated"], f["step_err"], f"{f['step_ps']:.2f}", f"{f['count'] * f['step_ps'] / 1000:.3f}",
+            f["lost_packets"], f["tsd"]]
+
+
+def git_hash():
+    import subprocess, os
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        h = subprocess.run(["git", "-C", here, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        d = subprocess.run(["git", "-C", here, "status", "--porcelain", "--", ".."], capture_output=True, text=True, timeout=5).stdout.strip()
+        return (h or "desconhecido") + ("-dirty" if d else "")
+    except Exception:
+        return "desconhecido"
+
+
+def write_meta(csv_path, port, baud, extra=""):
+    """Metadata da captura num arquivo AO LADO do CSV (o CSV fica limpo para o pipeline)."""
+    path = csv_path + ".meta.txt"
+    with open(path, "a", encoding="utf-8") as m:
+        m.write(f"inicio:      {datetime.now().isoformat(timespec='seconds')}\n")
+        m.write(f"porta/baud:  {port} / {baud}\n")
+        m.write("formato:     compat (colunas do Artix + extras MAX10); dut_slack = contagem k\n")
+        m.write(f"passo (ps):  96.154 nominal (o valor real de cada leitura esta na coluna step_ps)\n")
+        m.write(f"git (host):  {git_hash()}\n")
+        if extra:
+            m.write(extra + "\n")
+        m.write("\n")
+    return path
+
 
 def fmt(f):
     n = f["count"]
@@ -198,11 +243,22 @@ def selftest():
           fr[0]["out_of_range"] == 1 and fr[0]["pll_lost"] == 1 and fr[0]["valid"] == 0
           and "INVALIDO" in fmt(SeqTracker().update(fr[0])) and "step_err=3" in fmt(fr[0]))
 
+    # CSV compativel com o Artix
+    fv, _ = parse_frames(build_frame(5, 1900, 0b01010001))          # valid, lock, calibrated
+    r = compat_row(1.5, SeqTracker().update(fv[0]))
+    check("compat: 9 primeiras colunas do Artix; dut_slack=1900; oven/psu/volt vazios",
+          COMPAT_HEADER[:9] == ["time_sec", "oven_temp_c", "oven_setpoint_c", "oven_output_pct", "psu_voltage_v",
+                                "psu_current_a", "dut_temp_c", "dut_slack", "dut_volt"]
+          and len(r) == len(COMPAT_HEADER) and r[0] == "1.500" and r[7] == 1900 and r[1:6] == [""] * 5 and r[8] == "")
+    fs, _ = parse_frames(build_frame(6, 2054, 0b00000010))          # sat_hi, valid=0
+    r2 = compat_row(2.0, SeqTracker().update(fs[0]))
+    check("compat: leitura invalida/saturada deixa dut_slack vazio e mantem sat_hi", r2[7] == "" and r2[COMPAT_HEADER.index("sat_hi")] == 1)
+
     print("Resultado:", "tudo OK" if ok else "HOUVE FALHAS")
     return 0 if ok else 1
 
 
-def simulate(n, csv_path):
+def simulate(n, csv_path, compat=False):
     """Gera n pacotes (com ruido, uma perda, um heartbeat e um byte corrompido) e decodifica."""
     random.seed(1)
     raw = bytearray()
@@ -221,11 +277,16 @@ def simulate(n, csv_path):
     frames, disc = parse_frames(buf)
     w = fh = None
     if csv_path:
-        fh = open(csv_path, "w", newline="", encoding="utf-8"); w = csv.writer(fh); w.writerow(CSV_HEADER)
-    for f in frames:
+        fh = open(csv_path, "w", newline="", encoding="utf-8"); w = csv.writer(fh); w.writerow(COMPAT_HEADER if compat else CSV_HEADER)
+        if compat:
+            write_meta(csv_path, "simulado", 0)
+    for k, f in enumerate(frames):
         tr.update(f)
         print(fmt(f))
-        if w:
+        if w and compat:
+            if not f["heartbeat"]:
+                w.writerow(compat_row(k * 0.00417, f))
+        elif w:
             w.writerow(csv_row("simulado", f))
     if fh:
         fh.close()
@@ -233,7 +294,7 @@ def simulate(n, csv_path):
     return 0
 
 
-def run(port, baud, csv_path):
+def run(port, baud, csv_path, compat=False):
     try:
         import serial
     except ImportError:
@@ -247,7 +308,10 @@ def run(port, baud, csv_path):
         fh = open(csv_path, "a", newline="", encoding="utf-8")
         w = csv.writer(fh)
         if fh.tell() == 0:
-            w.writerow(CSV_HEADER)
+            w.writerow(COMPAT_HEADER if compat else CSV_HEADER)
+        if compat:
+            write_meta(csv_path, port, baud)
+    t_start = datetime.now()
     print(f"Lendo {port} a {baud} baud (Ctrl+C para parar)...")
     buf, tr = bytearray(), SeqTracker()
     total = good = bad = 0
@@ -265,7 +329,10 @@ def run(port, baud, csv_path):
                     tr.update(f)
                     ts = datetime.now().isoformat(timespec="milliseconds")
                     print(ts, fmt(f))
-                    if w:
+                    if w and compat:
+                        if not f["heartbeat"]:
+                            w.writerow(compat_row((datetime.now() - t_start).total_seconds(), f)); fh.flush()
+                    elif w:
                         w.writerow(csv_row(ts, f)); fh.flush()
             elif (datetime.now() - last).total_seconds() >= 3:
                 print(f"(sem dados ha 3 s; bytes recebidos: {total}, pacotes ok: {good}, bytes descartados: {bad})")
@@ -278,7 +345,7 @@ def run(port, baud, csv_path):
             fh.close()
 
 
-def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0):
+def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0, compat=False):
     """Janela ao vivo (item 3.3): slack ao longo do tempo, histograma da leitura, flags, taxa e perdas.
     Le a serial numa thread e grava o CSV ao mesmo tempo (so um programa na porta).
     demo=True usa dados simulados (sem placa). seconds/png: encerra sozinho e salva um instantaneo (teste sem janela)."""
@@ -297,7 +364,9 @@ def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0)
     if csv_path:
         fh = open(csv_path, "a", newline="", encoding="utf-8"); w = csv.writer(fh)
         if fh.tell() == 0:
-            w.writerow(CSV_HEADER)
+            w.writerow(COMPAT_HEADER if compat else CSV_HEADER)
+        if compat:
+            write_meta(csv_path, port or "demo", baud)
 
     def consume(frames, disc, tr):
         now = time.time()
@@ -310,7 +379,10 @@ def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0)
                     st["hb"] += 1
                 else:
                     pts.append((now - t0, f["count"], f["count"] * f["step_ps"] / 1000.0))
-                if w:
+                if w and compat:
+                    if not f.get("heartbeat"):
+                        w.writerow(compat_row(now - t0, f))
+                elif w:
                     w.writerow(csv_row(datetime.now().isoformat(timespec="milliseconds"), f))
         if fh:
             fh.flush()
@@ -416,20 +488,22 @@ def main():
     ap.add_argument("--demo", action="store_true", help="com --live: usa dados simulados, sem placa")
     ap.add_argument("--seconds", type=float, default=0.0, help="com --live --png: duracao do instantaneo")
     ap.add_argument("--png", help="com --live: nao abre janela; salva um instantaneo apos --seconds")
+    ap.add_argument("--compat-csv", action="store_true",
+                    help="CSV no formato do pipeline do Artix-7 (time_sec,oven_*,psu_*,dut_temp_c,dut_slack,dut_volt + extras MAX10); metadata em <csv>.meta.txt; sem heartbeats")
     ap.add_argument("--selftest", action="store_true", help="testa o decodificador sem a placa")
     ap.add_argument("--simulate", type=int, metavar="N", help="decodifica N pacotes simulados (sem a placa)")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if a.simulate:
-        sys.exit(simulate(a.simulate, a.csv))
+        sys.exit(simulate(a.simulate, a.csv, a.compat_csv))
     if a.live:
         if not a.port and not a.demo:
             ap.error("informe a porta serial (ou use --demo)")
-        sys.exit(live(a.port, a.baud, a.csv, a.demo, a.seconds, a.png))
+        sys.exit(live(a.port, a.baud, a.csv, a.demo, a.seconds, a.png, compat=a.compat_csv))
     if not a.port:
         ap.error("informe a porta serial (ou use --selftest / --simulate N)")
-    run(a.port, a.baud, a.csv)
+    run(a.port, a.baud, a.csv, a.compat_csv)
 
 
 if __name__ == "__main__":

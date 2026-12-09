@@ -1,102 +1,42 @@
-#####################################################################
-# max10_aging_port - reproducible Quartus Prime project creation
-#
-# Mirrors the pattern used by vivado/*/scripts/create_project.tcl:
-# a project regenerated from source-controlled RTL/constraints, never
-# committed as compiled output.
-#
-# Usage:
-#   quartus_sh -t scripts/create_project.tcl
-#
-# Optional environment overrides:
-#   QUARTUS_PROJECT_NAME  Project name. Default: max10_aging_port
-#   QUARTUS_PART          Device part. Default: 10M50DAF484C7G
-#   QUARTUS_TOP           Top-level entity. Default: max10_aging_top
-#   QUARTUS_BUILD_DIR     Build directory. Default: ../build
-#
-# STATUS: scaffold. The RTL_FILES / SDC_FILES / QSF_ASSIGNMENTS lists
-# below are empty placeholders -- fill them in once F1/F2 deliver real
-# design files. This script has not been run against a real Quartus
-# Prime installation; verify the Tcl API (package versions, exact
-# set_global_assignment names) against your installed version before
-# relying on it.
-#####################################################################
+# Verifica a integridade do projeto Quartus VERSIONADO (max10_aging_port.qpf / revisao max10_aging_top).
+# O projeto NAO e mais gerado do zero: o .qpf/.qsf ja estao no git (com a trava de posicionamento do C8).
+# Este script so confere que ele esta coerente, sem compilar:
+#   - todos os arquivos referenciados no .qsf existem;
+#   - dispositivo 10M50DAF484C7G e topo max10_aging_top;
+#   - SignalTap desligado (relatorio, item de reprodutibilidade);
+#   - nenhum caminho absoluto no .qsf (o projeto precisa abrir em qualquer maquina);
+#   - bloco "sensor placement" presente (C8).
+# Uso (a partir de hdl/):  quartus_sh -t scripts/create_project.tcl
+set proj  max10_aging_port
+set rev   max10_aging_top
+set fails 0
+proc bad {msg} { global fails; puts "FALHA: $msg"; incr fails }
 
-package require ::quartus::project
+if {![file exists $proj.qpf]} { bad "$proj.qpf nao encontrado (rode a partir de hdl/)"; exit 1 }
+if {![file exists $rev.qsf]}  { bad "$rev.qsf nao encontrado"; exit 1 }
 
-proc env_or_default {name default_value} {
-    if {[info exists ::env($name)] && $::env($name) ne ""} {
-        return $::env($name)
-    }
-    return $default_value
-}
+set fh [open $rev.qsf r]; set qsf [read $fh]; close $fh
+set lines [split $qsf "\n"]
 
-set script_dir     [file dirname [file normalize [info script]]]
-set project_root   [file normalize [file join $script_dir ".."]]
-
-set project_name   [env_or_default QUARTUS_PROJECT_NAME "max10_aging_port"]
-set target_part     [env_or_default QUARTUS_PART "10M50DAF484C7G"]
-set top_module      [env_or_default QUARTUS_TOP "max10_aging_top"]
-set build_dir        [file normalize [env_or_default QUARTUS_BUILD_DIR [file join $project_root "build"]]]
-
-puts "============================================================"
-puts "Creating Quartus Prime project: $project_name"
-puts "Project root:                  $project_root"
-puts "Build directory:               $build_dir"
-puts "Target part:                   $target_part"
-puts "Top-level entity:              $top_module"
-puts "============================================================"
-
-file mkdir $build_dir
-cd $build_dir
-
-# TODO: once F1 delivers RTL, list files here (paths relative to $project_root):
-#   src/rtl/top/max10_aging_top.sv
-#   src/rtl/aging_sensor/...
-set rtl_files [list \
-]
-
-# TODO: once F2 delivers constraints:
-set sdc_files [list \
-]
-
-if {[project_exists $project_name]} {
-    project_open $project_name -revision $project_name
-} else {
-    project_new $project_name -revision $project_name -overwrite
-}
-
-set_global_assignment -name FAMILY "MAX 10"
-set_global_assignment -name DEVICE $target_part
-set_global_assignment -name TOP_LEVEL_ENTITY $top_module
-set_global_assignment -name ORIGINAL_QUARTUS_VERSION "TODO: pin the Quartus Prime version used for this project"
-
-foreach f $rtl_files {
-    set full_path [file join $project_root $f]
-    if {![file exists $full_path]} {
-        error "Missing required RTL file: $full_path"
-    }
-    if {[string match "*.sv" $f]} {
-        set_global_assignment -name SYSTEMVERILOG_FILE $full_path
-    } else {
-        set_global_assignment -name VERILOG_FILE $full_path
+set has_dev 0; set has_top 0; set tap_on 0; set has_lock 0; set nfiles 0
+foreach l $lines {
+    set l [string trim $l]
+    if {[regexp {^set_global_assignment -name DEVICE (\S+)} $l -> v]}           { if {$v eq "10M50DAF484C7G"} {set has_dev 1} else {bad "DEVICE = $v (esperado 10M50DAF484C7G)"} }
+    if {[regexp {^set_global_assignment -name TOP_LEVEL_ENTITY (\S+)} $l -> v]} { if {$v eq $rev} {set has_top 1} else {bad "TOP_LEVEL_ENTITY = $v (esperado $rev)"} }
+    if {[regexp {^set_global_assignment -name ENABLE_SIGNALTAP ON} $l]}          { set tap_on 1 }
+    if {[regexp {BEGIN sensor placement} $l]}                                   { set has_lock 1 }
+    if {[regexp {^set_global_assignment -name (SYSTEMVERILOG_FILE|VERILOG_FILE|VHDL_FILE|QIP_FILE|SDC_FILE|MIF_FILE|SIP_FILE) (\S+)} $l -> kind f]} {
+        incr nfiles
+        if {[regexp {^([A-Za-z]:|/|\\)} $f]} { bad "caminho absoluto no .qsf: $f" }
+        if {![file exists $f]} { bad "arquivo referenciado nao existe: $f" }
     }
 }
+if {!$has_dev}  { bad "DEVICE nao definido" }
+if {!$has_top}  { bad "TOP_LEVEL_ENTITY nao definido" }
+if {$tap_on}    { bad "ENABLE_SIGNALTAP esta ON (deve ficar OFF no projeto versionado)" }
+if {!$has_lock} { bad "bloco 'sensor placement' (trava do C8) ausente no .qsf" }
 
-foreach f $sdc_files {
-    set full_path [file join $project_root $f]
-    if {![file exists $full_path]} {
-        error "Missing required SDC file: $full_path"
-    }
-    set_global_assignment -name SDC_FILE $full_path
-}
-
-if {[llength $rtl_files] == 0} {
-    puts "NOTE: no RTL files configured yet -- this created an empty project shell."
-    puts "      Fill in \$rtl_files / \$sdc_files in this script once F1/F2 land."
-}
-
-export_assignments
-project_close
-
-puts "Project created at: $build_dir/$project_name.qpf"
+puts "Arquivos de projeto conferidos: $nfiles"
+puts "Dispositivo/topo/SignalTap/trava: [expr {$has_dev && $has_top && !$tap_on && $has_lock ? {OK} : {com problema}}]"
+if {$fails > 0} { puts "RESULTADO: FALHOU ($fails problema(s))"; exit 1 }
+puts "RESULTADO: OK"

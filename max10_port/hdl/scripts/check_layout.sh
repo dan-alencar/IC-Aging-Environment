@@ -23,11 +23,13 @@ tooling_files=(
   "scripts/build_bitstream.sh"
 )
 
-# TODO: once F1/F2 land real files, update these paths to match and move
-# any that should be hard requirements up into tooling_files above.
+# Design files: present in the repo now; kept as a soft check (reported, not fatal).
 design_files=(
   "src/rtl/top/max10_aging_top.sv"
   "src/constraints/max10_aging.sdc"
+  "src/constraints/sensor_placement.qsf"
+  "max10_aging_port.qpf"
+  "max10_aging_top.qsf"
 )
 
 missing_tooling=0
