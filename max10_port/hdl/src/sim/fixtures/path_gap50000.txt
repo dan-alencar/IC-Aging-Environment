@@ -1,0 +1,219 @@
+----------------
+; Command Info ;
+----------------
+Report Timing: Found 1 setup paths (0 violated).  Worst case slack is 162.969 
+
+Tcl Command:
+    report_timing -setup -file output_files/crit_gap50000.txt -to [get_registers {*ff_sys_clk_q*}] -npaths 1 -detail full_path
+
+Options:
+    -to [get_registers {*ff_sys_clk_q*}] 
+    -setup 
+    -npaths 1 
+    -detail full_path 
+    -file {output_files/crit_gap50000.txt} 
+
+Delay Model:
+    Slow 1200mV 85C Model
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+; Summary of Paths                                                                                                                                                                                                                 ;
++---------+-----------+-----------------------------------------------+---------------------------------------------------------+---------------------------------------------------------+--------------+------------+------------+
+; Slack   ; From Node ; To Node                                       ; Launch Clock                                            ; Latch Clock                                             ; Relationship ; Clock Skew ; Data Delay ;
++---------+-----------+-----------------------------------------------+---------------------------------------------------------+---------------------------------------------------------+--------------+------------+------------+
+; 162.969 ; launch    ; aging_sensor_core:u_aging_sensor|ff_sys_clk_q ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0] ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0] ; 200.000      ; 0.010      ; 37.034     ;
++---------+-----------+-----------------------------------------------+---------------------------------------------------------+---------------------------------------------------------+--------------+------------+------------+
+
+Path #1: Setup slack is 162.969 
+===============================================================================
++------------------------------------------------------------------------------+
+; Path Summary                                                                 ;
++--------------------+---------------------------------------------------------+
+; Property           ; Value                                                   ;
++--------------------+---------------------------------------------------------+
+; From Node          ; launch                                                  ;
+; To Node            ; aging_sensor_core:u_aging_sensor|ff_sys_clk_q           ;
+; Launch Clock       ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0] ;
+; Latch Clock        ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0] ;
+; Data Arrival Time  ; 36.851                                                  ;
+; Data Required Time ; 199.820                                                 ;
+; Slack              ; 162.969                                                 ;
++--------------------+---------------------------------------------------------+
+
++---------------------------------------------------------------------------------------+
+; Statistics                                                                            ;
++------------------------+---------+-------+-------------+------------+--------+--------+
+; Property               ; Value   ; Count ; Total Delay ; % of Total ; Min    ; Max    ;
++------------------------+---------+-------+-------------+------------+--------+--------+
+; Setup Relationship     ; 200.000 ;       ;             ;            ;        ;        ;
+; Clock Skew             ; 0.010   ;       ;             ;            ;        ;        ;
+; Data Delay             ; 37.034  ;       ;             ;            ;        ;        ;
+; Number of Logic Levels ;         ; 51    ;             ;            ;        ;        ;
+; Physical Delays        ;         ;       ;             ;            ;        ;        ;
+;  Arrival Path          ;         ;       ;             ;            ;        ;        ;
+;   Clock                ;         ;       ;             ;            ;        ;        ;
+;    IC                  ;         ; 4     ; 7.576       ; 85         ; 0.000  ; 3.486  ;
+;    Cell                ;         ; 4     ; 1.303       ; 15         ; 0.000  ; 0.793  ;
+;    PLL Compensation    ;         ; 1     ; -9.062      ; 0          ; -9.062 ; -9.062 ;
+;   Data                 ;         ;       ;             ;            ;        ;        ;
+;    IC                  ;         ; 52    ; 19.325      ; 52         ; 0.000  ; 1.372  ;
+;    Cell                ;         ; 53    ; 17.502      ; 47         ; 0.000  ; 0.449  ;
+;    uTco                ;         ; 1     ; 0.207       ; 1          ; 0.207  ; 0.207  ;
+;  Required Path         ;         ;       ;             ;            ;        ;        ;
+;   Clock                ;         ;       ;             ;            ;        ;        ;
+;    IC                  ;         ; 4     ; 7.273       ; 85         ; 0.000  ; 3.347  ;
+;    Cell                ;         ; 4     ; 1.268       ; 15         ; 0.000  ; 0.793  ;
+;    PLL Compensation    ;         ; 1     ; -8.714      ; 0          ; -8.714 ; -8.714 ;
++------------------------+---------+-------+-------------+------------+--------+--------+
+Note: Negative delays are omitted from totals when calculating percentages
+
++-----------------------------------------------------------------------------------------------------------------------------------------------+
+; Data Arrival Path                                                                                                                             ;
++----------+----------+----+------+--------+--------------------+-------------------------------------------------------------------------------+
+; Total    ; Incr     ; RF ; Type ; Fanout ; Location           ; Element                                                                       ;
++----------+----------+----+------+--------+--------------------+-------------------------------------------------------------------------------+
+; 0.000    ; 0.000    ;    ;      ;        ;                    ; launch edge time                                                              ;
+; -0.183   ; -0.183   ;    ;      ;        ;                    ; clock path                                                                    ;
+;   0.000  ;   0.000  ;    ;      ;        ;                    ; source latency                                                                ;
+;   0.000  ;   0.000  ;    ;      ; 1      ; PIN_P11            ; clk50                                                                         ;
+;   0.000  ;   0.000  ; RR ; IC   ; 1      ; IOIBUF_X34_Y0_N29  ; clk50~input|i                                                                 ;
+;   0.793  ;   0.793  ; RR ; CELL ; 2      ; IOIBUF_X34_Y0_N29  ; clk50~input|o                                                                 ;
+;   4.279  ;   3.486  ; RR ; IC   ; 1      ; PLL_1              ; u_aging_pll|altpll_component|auto_generated|pll1|inclk[0]                     ;
+;   -4.783 ;   -9.062 ; RR ; COMP ; 3      ; PLL_1              ; u_aging_pll|altpll_component|auto_generated|pll1|observablevcoout             ;
+;   -4.783 ;   0.000  ; RR ; CELL ; 1      ; PLL_1              ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0]                       ;
+;   -2.001 ;   2.782  ; RR ; IC   ; 1      ; CLKCTRL_G18        ; u_aging_pll|altpll_component|auto_generated|wire_pll1_clk[0]~clkctrl|inclk[0] ;
+;   -2.001 ;   0.000  ; RR ; CELL ; 2      ; CLKCTRL_G18        ; u_aging_pll|altpll_component|auto_generated|wire_pll1_clk[0]~clkctrl|outclk   ;
+;   -0.693 ;   1.308  ; RR ; IC   ; 1      ; FF_X49_Y45_N17     ; launch|clk                                                                    ;
+;   -0.183 ;   0.510  ; RR ; CELL ; 1      ; FF_X49_Y45_N17     ; launch                                                                        ;
+; 36.851   ; 37.034   ;    ;      ;        ;                    ; data path                                                                     ;
+;   0.024  ;   0.207  ;    ; uTco ; 1      ; FF_X49_Y45_N17     ; launch                                                                        ;
+;   0.024  ;   0.000  ; RR ; CELL ; 2      ; FF_X49_Y45_N17     ; launch|q                                                                      ;
+;   1.396  ;   1.372  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N0  ; u_critical_path|gen_inv_stage[0].inv_stage|datab                              ;
+;   1.845  ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N0  ; u_critical_path|gen_inv_stage[0].inv_stage|combout                            ;
+;   2.125  ;   0.280  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N10 ; u_critical_path|gen_inv_stage[1].inv_stage|datab                              ;
+;   2.570  ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N10 ; u_critical_path|gen_inv_stage[1].inv_stage|combout                            ;
+;   3.277  ;   0.707  ; RR ; IC   ; 1      ; LCCOMB_X46_Y43_N24 ; u_critical_path|gen_inv_stage[2].inv_stage|datad                              ;
+;   3.422  ;   0.145  ; RF ; CELL ; 1      ; LCCOMB_X46_Y43_N24 ; u_critical_path|gen_inv_stage[2].inv_stage|combout                            ;
+;   3.656  ;   0.234  ; FF ; IC   ; 1      ; LCCOMB_X46_Y43_N18 ; u_critical_path|gen_inv_stage[3].inv_stage|datad                              ;
+;   3.817  ;   0.161  ; FR ; CELL ; 1      ; LCCOMB_X46_Y43_N18 ; u_critical_path|gen_inv_stage[3].inv_stage|combout                            ;
+;   4.524  ;   0.707  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N0  ; u_critical_path|gen_inv_stage[4].inv_stage|datac                              ;
+;   4.808  ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N0  ; u_critical_path|gen_inv_stage[4].inv_stage|combout                            ;
+;   5.236  ;   0.428  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N18 ; u_critical_path|gen_inv_stage[5].inv_stage|datac                              ;
+;   5.517  ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N18 ; u_critical_path|gen_inv_stage[5].inv_stage|combout                            ;
+;   5.889  ;   0.372  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N28 ; u_critical_path|gen_inv_stage[6].inv_stage|datac                              ;
+;   6.173  ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N28 ; u_critical_path|gen_inv_stage[6].inv_stage|combout                            ;
+;   6.562  ;   0.389  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N30 ; u_critical_path|gen_inv_stage[7].inv_stage|datac                              ;
+;   6.843  ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N30 ; u_critical_path|gen_inv_stage[7].inv_stage|combout                            ;
+;   7.045  ;   0.202  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N16 ; u_critical_path|gen_inv_stage[8].inv_stage|datac                              ;
+;   7.329  ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N16 ; u_critical_path|gen_inv_stage[8].inv_stage|combout                            ;
+;   7.717  ;   0.388  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N2  ; u_critical_path|gen_inv_stage[9].inv_stage|datac                              ;
+;   7.998  ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N2  ; u_critical_path|gen_inv_stage[9].inv_stage|combout                            ;
+;   8.381  ;   0.383  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N20 ; u_critical_path|gen_inv_stage[10].inv_stage|datac                             ;
+;   8.665  ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N20 ; u_critical_path|gen_inv_stage[10].inv_stage|combout                           ;
+;   9.053  ;   0.388  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N14 ; u_critical_path|gen_inv_stage[11].inv_stage|datac                             ;
+;   9.334  ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N14 ; u_critical_path|gen_inv_stage[11].inv_stage|combout                           ;
+;   9.537  ;   0.203  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N24 ; u_critical_path|gen_inv_stage[12].inv_stage|datac                             ;
+;   9.821  ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N24 ; u_critical_path|gen_inv_stage[12].inv_stage|combout                           ;
+;   10.211 ;   0.390  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N10 ; u_critical_path|gen_inv_stage[13].inv_stage|datac                             ;
+;   10.492 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N10 ; u_critical_path|gen_inv_stage[13].inv_stage|combout                           ;
+;   10.871 ;   0.379  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N12 ; u_critical_path|gen_inv_stage[14].inv_stage|datac                             ;
+;   11.155 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N12 ; u_critical_path|gen_inv_stage[14].inv_stage|combout                           ;
+;   11.537 ;   0.382  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N6  ; u_critical_path|gen_inv_stage[15].inv_stage|datac                             ;
+;   11.818 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N6  ; u_critical_path|gen_inv_stage[15].inv_stage|combout                           ;
+;   12.198 ;   0.380  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N8  ; u_critical_path|gen_inv_stage[16].inv_stage|datac                             ;
+;   12.482 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N8  ; u_critical_path|gen_inv_stage[16].inv_stage|combout                           ;
+;   12.725 ;   0.243  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N26 ; u_critical_path|gen_inv_stage[17].inv_stage|datac                             ;
+;   13.006 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N26 ; u_critical_path|gen_inv_stage[17].inv_stage|combout                           ;
+;   13.210 ;   0.204  ; RR ; IC   ; 1      ; LCCOMB_X45_Y43_N4  ; u_critical_path|gen_inv_stage[18].inv_stage|datac                             ;
+;   13.494 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y43_N4  ; u_critical_path|gen_inv_stage[18].inv_stage|combout                           ;
+;   13.740 ;   0.246  ; FF ; IC   ; 1      ; LCCOMB_X45_Y43_N22 ; u_critical_path|gen_inv_stage[19].inv_stage|datac                             ;
+;   14.021 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y43_N22 ; u_critical_path|gen_inv_stage[19].inv_stage|combout                           ;
+;   14.793 ;   0.772  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N24 ; u_critical_path|gen_inv_stage[20].inv_stage|dataa                             ;
+;   15.232 ;   0.439  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N24 ; u_critical_path|gen_inv_stage[20].inv_stage|combout                           ;
+;   15.622 ;   0.390  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N10 ; u_critical_path|gen_inv_stage[21].inv_stage|datac                             ;
+;   15.903 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N10 ; u_critical_path|gen_inv_stage[21].inv_stage|combout                           ;
+;   16.142 ;   0.239  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N12 ; u_critical_path|gen_inv_stage[22].inv_stage|dataa                             ;
+;   16.581 ;   0.439  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N12 ; u_critical_path|gen_inv_stage[22].inv_stage|combout                           ;
+;   16.869 ;   0.288  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N6  ; u_critical_path|gen_inv_stage[23].inv_stage|dataa                             ;
+;   17.295 ;   0.426  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N6  ; u_critical_path|gen_inv_stage[23].inv_stage|combout                           ;
+;   17.534 ;   0.239  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N8  ; u_critical_path|gen_inv_stage[24].inv_stage|dataa                             ;
+;   17.973 ;   0.439  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N8  ; u_critical_path|gen_inv_stage[24].inv_stage|combout                           ;
+;   18.215 ;   0.242  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N18 ; u_critical_path|gen_inv_stage[25].inv_stage|datac                             ;
+;   18.496 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N18 ; u_critical_path|gen_inv_stage[25].inv_stage|combout                           ;
+;   18.865 ;   0.369  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N28 ; u_critical_path|gen_inv_stage[26].inv_stage|datac                             ;
+;   19.149 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N28 ; u_critical_path|gen_inv_stage[26].inv_stage|combout                           ;
+;   19.538 ;   0.389  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N30 ; u_critical_path|gen_inv_stage[27].inv_stage|datac                             ;
+;   19.819 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N30 ; u_critical_path|gen_inv_stage[27].inv_stage|combout                           ;
+;   20.023 ;   0.204  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N0  ; u_critical_path|gen_inv_stage[28].inv_stage|datac                             ;
+;   20.307 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N0  ; u_critical_path|gen_inv_stage[28].inv_stage|combout                           ;
+;   20.736 ;   0.429  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N26 ; u_critical_path|gen_inv_stage[29].inv_stage|datac                             ;
+;   21.017 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N26 ; u_critical_path|gen_inv_stage[29].inv_stage|combout                           ;
+;   21.221 ;   0.204  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N4  ; u_critical_path|gen_inv_stage[30].inv_stage|datac                             ;
+;   21.505 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N4  ; u_critical_path|gen_inv_stage[30].inv_stage|combout                           ;
+;   21.751 ;   0.246  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N22 ; u_critical_path|gen_inv_stage[31].inv_stage|datac                             ;
+;   22.032 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N22 ; u_critical_path|gen_inv_stage[31].inv_stage|combout                           ;
+;   22.234 ;   0.202  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N16 ; u_critical_path|gen_inv_stage[32].inv_stage|datac                             ;
+;   22.518 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N16 ; u_critical_path|gen_inv_stage[32].inv_stage|combout                           ;
+;   22.909 ;   0.391  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N2  ; u_critical_path|gen_inv_stage[33].inv_stage|datac                             ;
+;   23.190 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N2  ; u_critical_path|gen_inv_stage[33].inv_stage|combout                           ;
+;   23.573 ;   0.383  ; RR ; IC   ; 1      ; LCCOMB_X45_Y44_N20 ; u_critical_path|gen_inv_stage[34].inv_stage|datac                             ;
+;   23.857 ;   0.284  ; RF ; CELL ; 1      ; LCCOMB_X45_Y44_N20 ; u_critical_path|gen_inv_stage[34].inv_stage|combout                           ;
+;   24.245 ;   0.388  ; FF ; IC   ; 1      ; LCCOMB_X45_Y44_N14 ; u_critical_path|gen_inv_stage[35].inv_stage|datac                             ;
+;   24.526 ;   0.281  ; FR ; CELL ; 1      ; LCCOMB_X45_Y44_N14 ; u_critical_path|gen_inv_stage[35].inv_stage|combout                           ;
+;   25.199 ;   0.673  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N12 ; u_critical_path|gen_inv_stage[36].inv_stage|datab                             ;
+;   25.648 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N12 ; u_critical_path|gen_inv_stage[36].inv_stage|combout                           ;
+;   26.069 ;   0.421  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N14 ; u_critical_path|gen_inv_stage[37].inv_stage|datab                             ;
+;   26.514 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N14 ; u_critical_path|gen_inv_stage[37].inv_stage|combout                           ;
+;   26.752 ;   0.238  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N24 ; u_critical_path|gen_inv_stage[38].inv_stage|datab                             ;
+;   27.201 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N24 ; u_critical_path|gen_inv_stage[38].inv_stage|combout                           ;
+;   27.480 ;   0.279  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N26 ; u_critical_path|gen_inv_stage[39].inv_stage|datab                             ;
+;   27.925 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N26 ; u_critical_path|gen_inv_stage[39].inv_stage|combout                           ;
+;   28.330 ;   0.405  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N20 ; u_critical_path|gen_inv_stage[40].inv_stage|datab                             ;
+;   28.779 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N20 ; u_critical_path|gen_inv_stage[40].inv_stage|combout                           ;
+;   29.058 ;   0.279  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N22 ; u_critical_path|gen_inv_stage[41].inv_stage|datab                             ;
+;   29.503 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N22 ; u_critical_path|gen_inv_stage[41].inv_stage|combout                           ;
+;   29.907 ;   0.404  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N16 ; u_critical_path|gen_inv_stage[42].inv_stage|datab                             ;
+;   30.356 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N16 ; u_critical_path|gen_inv_stage[42].inv_stage|combout                           ;
+;   30.637 ;   0.281  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N2  ; u_critical_path|gen_inv_stage[43].inv_stage|datab                             ;
+;   31.082 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N2  ; u_critical_path|gen_inv_stage[43].inv_stage|combout                           ;
+;   31.322 ;   0.240  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N28 ; u_critical_path|gen_inv_stage[44].inv_stage|datab                             ;
+;   31.771 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N28 ; u_critical_path|gen_inv_stage[44].inv_stage|combout                           ;
+;   32.049 ;   0.278  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N30 ; u_critical_path|gen_inv_stage[45].inv_stage|datab                             ;
+;   32.494 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N30 ; u_critical_path|gen_inv_stage[45].inv_stage|combout                           ;
+;   32.903 ;   0.409  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N8  ; u_critical_path|gen_inv_stage[46].inv_stage|datab                             ;
+;   33.352 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N8  ; u_critical_path|gen_inv_stage[46].inv_stage|combout                           ;
+;   33.632 ;   0.280  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N18 ; u_critical_path|gen_inv_stage[47].inv_stage|datab                             ;
+;   34.077 ;   0.445  ; FR ; CELL ; 1      ; LCCOMB_X46_Y44_N18 ; u_critical_path|gen_inv_stage[47].inv_stage|combout                           ;
+;   34.316 ;   0.239  ; RR ; IC   ; 1      ; LCCOMB_X46_Y44_N4  ; u_critical_path|gen_inv_stage[48].inv_stage|datab                             ;
+;   34.765 ;   0.449  ; RF ; CELL ; 1      ; LCCOMB_X46_Y44_N4  ; u_critical_path|gen_inv_stage[48].inv_stage|combout                           ;
+;   35.044 ;   0.279  ; FF ; IC   ; 1      ; LCCOMB_X46_Y44_N6  ; u_critical_path|gen_inv_stage[49].inv_stage|datab                             ;
+;   35.489 ;   0.445  ; FR ; CELL ; 2      ; LCCOMB_X46_Y44_N6  ; u_critical_path|gen_inv_stage[49].inv_stage|combout                           ;
+;   36.457 ;   0.968  ; RR ; IC   ; 1      ; LCCOMB_X50_Y45_N8  ; u_aging_sensor|ff_sys_clk_q~feeder|datac                                      ;
+;   36.762 ;   0.305  ; RR ; CELL ; 1      ; LCCOMB_X50_Y45_N8  ; u_aging_sensor|ff_sys_clk_q~feeder|combout                                    ;
+;   36.762 ;   0.000  ; RR ; IC   ; 1      ; FF_X50_Y45_N9      ; u_aging_sensor|ff_sys_clk_q|d                                                 ;
+;   36.851 ;   0.089  ; RR ; CELL ; 1      ; FF_X50_Y45_N9      ; aging_sensor_core:u_aging_sensor|ff_sys_clk_q                                 ;
++----------+----------+----+------+--------+--------------------+-------------------------------------------------------------------------------+
+
++-----------------------------------------------------------------------------------------------------------------------------------------------+
+; Data Required Path                                                                                                                            ;
++-----------+----------+----+------+--------+-------------------+-------------------------------------------------------------------------------+
+; Total     ; Incr     ; RF ; Type ; Fanout ; Location          ; Element                                                                       ;
++-----------+----------+----+------+--------+-------------------+-------------------------------------------------------------------------------+
+; 200.000   ; 200.000  ;    ;      ;        ;                   ; latch edge time                                                               ;
+; 199.827   ; -0.173   ;    ;      ;        ;                   ; clock path                                                                    ;
+;   200.000 ;   0.000  ;    ;      ;        ;                   ; source latency                                                                ;
+;   200.000 ;   0.000  ;    ;      ; 1      ; PIN_P11           ; clk50                                                                         ;
+;   200.000 ;   0.000  ; RR ; IC   ; 1      ; IOIBUF_X34_Y0_N29 ; clk50~input|i                                                                 ;
+;   200.793 ;   0.793  ; RR ; CELL ; 2      ; IOIBUF_X34_Y0_N29 ; clk50~input|o                                                                 ;
+;   204.140 ;   3.347  ; RR ; IC   ; 1      ; PLL_1             ; u_aging_pll|altpll_component|auto_generated|pll1|inclk[0]                     ;
+;   195.426 ;   -8.714 ; RR ; COMP ; 3      ; PLL_1             ; u_aging_pll|altpll_component|auto_generated|pll1|observablevcoout             ;
+;   195.426 ;   0.000  ; RR ; CELL ; 1      ; PLL_1             ; u_aging_pll|altpll_component|auto_generated|pll1|clk[0]                       ;
+;   198.097 ;   2.671  ; RR ; IC   ; 1      ; CLKCTRL_G18       ; u_aging_pll|altpll_component|auto_generated|wire_pll1_clk[0]~clkctrl|inclk[0] ;
+;   198.097 ;   0.000  ; RR ; CELL ; 2      ; CLKCTRL_G18       ; u_aging_pll|altpll_component|auto_generated|wire_pll1_clk[0]~clkctrl|outclk   ;
+;   199.352 ;   1.255  ; RR ; IC   ; 1      ; FF_X50_Y45_N9     ; u_aging_sensor|ff_sys_clk_q|clk                                               ;
+;   199.827 ;   0.475  ; RR ; CELL ; 1      ; FF_X50_Y45_N9     ; aging_sensor_core:u_aging_sensor|ff_sys_clk_q                                 ;
+; 199.807   ; -0.020   ;    ;      ;        ;                   ; clock uncertainty                                                             ;
+; 199.820   ; 0.013    ;    ; uTsu ; 1      ; FF_X50_Y45_N9     ; aging_sensor_core:u_aging_sensor|ff_sys_clk_q                                 ;
++-----------+----------+----+------+--------+-------------------+-------------------------------------------------------------------------------+
+
+

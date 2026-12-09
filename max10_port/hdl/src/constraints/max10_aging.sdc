@@ -1,15 +1,18 @@
 ## ============================================================================
-## Arquivo de restricoes de timing (SDC) para max10_aging_top
+## Restricoes de timing (SDC) de max10_aging_top
 ##
-## Define o clock de entrada (clk50) e deriva automaticamente os clocks
-## gerados pela PLL (sys_clk/c0, psclk/c1, catcher_clk/c2).
-##
-## Tambem declara como "false path" a travessia entre o dominio de
-## catcher_clk e o dominio de scanclk (clk50) usada pelo sinal 'alarm' --
-## essa travessia ja e tratada corretamente em HDL por um sincronizador
-## de duplo flip-flop dentro do scc_controller, entao nao faz sentido
-## que o TimeQuest exija fechamento de timing sincrono nela (ela e
-## inerentemente assincrona por natureza).
+## Clock de entrada clk50 (50 MHz) e clocks da PLL derivados (c0 = sys_clk,
+## c1 = psclk, c2 = catcher_clk). Resumo do que e restringido e POR QUE:
+##   - FF_sys/FF_ps -> XOR -> FF_alarm : set_max_delay 1,500 ns (C3). O XOR
+##     precisa assentar antes do catcher amostrar (fase fixa c = 2,5 ns).
+##   - launch -> FF_sys (c0 -> c0)     : analisado de verdade (NAO e false path).
+##     E o atraso da cadeia: a leitura so e valida se a cadeia fecha em 1 periodo
+##     (200 ns) em psclk = sys_clk. O slack deste caminho da o atraso estimado
+##     (atraso ~ T - slack; scripts/sta_chain_delay.py).
+##   - launch -> FF_psclk (c0 -> c1)   : false path. psclk e deslocado em tempo
+##     real, a analise estatica so ve a fase 0 e nao representa nada.
+##   - clk[2] <-> clk50                : false path. Travessia assincrona do alarm,
+##     sincronizada por FFs em HDL (alarm_filter + 2 FFs no scc_controller).
 ## ============================================================================
 
 # Clock de entrada: MAX10_CLK1_50, 50 MHz (periodo de 20 ns)
@@ -35,7 +38,7 @@ derive_clock_uncertainty
 # CONFERIR no relatorio do Timing Analyzer que este caminho fecha. Se der slack
 # negativo, nao relaxe o numero as cegas: veja o atraso real e decida entre
 # aproximar os 3 FFs (LOCATION) ou subir c em multiplos de 96,154 ps
-# (c tem que continuar < d_min ~ 10,5 ns).
+# (c tem que continuar menor que o MENOR atraso da cadeia, o do corner rapido: 13 ns no build c6c7).
 set_max_delay -from [get_registers {*ff_sys_clk_q* *ff_psclk_q*}] -to [get_registers {*ff_alarm_q*}] 1.500
 
 # Travessia assincrona do sinal alarm: catcher_clk (clk[2], saida da PLL)
@@ -51,30 +54,10 @@ set_false_path -from [get_clocks {clk50}] -to [get_clocks {u_aging_pll|altpll_co
 # a fase inicial, 0 graus, definida em tempo de compilacao).
 set_false_path -from [get_registers {*launch*}] -to [get_registers {*ff_psclk_q*}]
 
-# ATENCAO -- MUDANCA DE DIAGNOSTICO (retomada apos travamento persistente
-# em hardware real, independente da fase do catcher_clk):
-#
-# O lado launch -> FF_sys_clk_q NAO foi mantido como false_path.
-# O comentario anterior deste arquivo afirmava que esse caminho e
-# "intencionalmente mais lento que um ciclo de clock" -- essa premissa
-# CONTRADIZ o mecanismo descrito no artigo de referencia (Secao II-A):
-# em psclk = sys_clk (fase 0, calibracao inicial), o alarme NAO deve
-# disparar; o caminho critico precisa terminar DENTRO de um periodo de
-# clock, com slack positivo confortavel, para que o barrido dinamico de
-# fase tenha margem para explorar antes de encontrar a fronteira real.
-#
-# Alem disso, ao marcar esse caminho como false_path, o Fitter perde
-# qualquer incentivo de timing para posicionar as 50 LUTs proximas
-# entre si -- o roteamento entre elas fica livre para se espalhar pelo
-# dispositivo, o que pode facilmente inflar o atraso real muito alem do
-# esperado (o atraso de roteamento tipicamente domina sobre o atraso
-# logico interno em FPGA).
-#
-# Reativando a analise real aqui, o proximo relatorio do TimeQuest
-# (max10_aging_top.sta.rpt, secao "Slow ... Model", clock c0) vai
-# reportar o slack/atraso REAL desse caminho em nanossegundos -- em vez
-# de deixar isso como uma suposicao. Se o slack vier negativo (caminho
-# mais lento que o periodo), isso CONFIRMA a causa raiz do alarme
-# persistente observado em placa, com um numero concreto em maos para
-# decidir o proximo ajuste (reduzir NUM_STAGES da cadeia, ou aumentar o
-# periodo de c0/c1/c2 via divide_by na PLL).
+# Lado launch -> FF_sys_clk_q: SEM false path, de proposito (Secao II-A do artigo
+# de referencia). Em psclk = sys_clk (fase 0, calibracao inicial) o alarme NAO
+# deve disparar, entao o caminho critico precisa terminar DENTRO de um periodo
+# de clock, com slack positivo. Alem disso, sem restricao real o Fitter nao teria
+# incentivo para aproximar as LUTs da cadeia, e o roteamento entre elas domina o
+# atraso. O slack deste caminho (clk[0]) e a medida de atraso usada em
+# scripts/sta_chain_delay.py e na comparacao entre builds (C8).

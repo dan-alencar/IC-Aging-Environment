@@ -125,7 +125,9 @@ void setup() {
 
 void loop() {
   static uint32_t lastData = 0;
-  static unsigned long totalBytes = 0;
+  static unsigned long totalBytes = 0, frames_ok = 0;
+  static SensorFrame last_f; static bool have_f = false;
+  static uint32_t lastDiag = 0;
 
   while (Serial2.available()) {
     unsigned char b = Serial2.read();
@@ -133,6 +135,7 @@ void loop() {
     lastData = millis();
     SensorFrame f;
     if (parser.feed(b, f)) {
+      frames_ok++; last_f = f; have_f = true;
       float step_ps = f.step_x100 / 100.0f;      // vem no proprio pacote (C4 item 3)
       if (!stats.add(f)) continue;               // heartbeat
 #if PRINT_EACH_FRAME
@@ -153,6 +156,16 @@ void loop() {
         stats.reset();
       }
     }
+  }
+
+  // diagnostico a cada 2 s (sempre): mostra se chegam bytes, se o CRC passa e o ultimo pacote
+  if (millis() - lastDiag > 2000) {
+    lastDiag = millis();
+    Serial.printf("[diag] bytes=%lu pacotes_ok=%lu crc_err=%lu", totalBytes, frames_ok, parser.crc_errors);
+    if (have_f) Serial.printf(" | ultimo: seq=%u count=%u valid=%u lock=%u step_err=%u passo=%.2f ps",
+                    last_f.seq, last_f.count, (unsigned)last_f.valid, (unsigned)last_f.lock,
+                    (unsigned)last_f.step_err, last_f.step_x100 / 100.0f);
+    Serial.println();
   }
 
   // ajuda a diagnosticar quando nada chega

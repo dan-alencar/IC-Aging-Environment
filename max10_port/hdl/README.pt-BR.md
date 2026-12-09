@@ -22,11 +22,17 @@ aging_pll.v / .qip / .ppf     IP da PLL (deslocamento dinâmico de fase)
 src/rtl/                      top/, aging_sensor/, uart/, display/
 src/constraints/max10_aging.sdc   restrições de timing
 src/sim/                      testbenches + modelos comportamentais (só simulação)
-scripts/run_sim.sh            roda todas as simulações (Icarus Verilog, sem Quartus)
-scripts/                      demais scripts são esqueleto (não usados pelo build acima)
+scripts/run_sim.sh            suíte de testes em 3 níveis (unitário / integração / átomos), Icarus Verilog, sem Quartus
+scripts/mutation_check.sh     injeta defeitos e confere que a suíte os detecta
+scripts/sta_chain_delay.py    atraso da cadeia pelo resumo do Timing Analyzer (C8: comparar builds)
+scripts/extract_sensor_placement.py   trava o posicionamento do sensor (C8)
+scripts/c8_sweep.py           N compilações + comparação de posição e roteamento (C8)
+scripts/check_layout.sh, create_project.*, build_bitstream.sh   esqueleto do projeto
+../docs/                      telemetry_v2.md (pacote UART), verificacao.md (suíte de testes)
 ```
 
 ## Regras
 - Versione só texto-fonte. Nunca `db/`, `output_files/`, `.sof/.pof`, `.bak` (ver `../.gitignore`).
 - SignalTap está DESLIGADO no `.qsf` versionado; ligue só na sua cópia local.
+- O posicionamento do sensor é travado por `src/constraints/sensor_placement.qsf` (bloco dentro do `.qsf`). Se mudar o RTL do sensor, recompile e rode `python scripts/extract_sensor_placement.py`; compare builds com `python scripts/sta_chain_delay.py`.
 - Se mudar `aging_pll.v` (períodos, fase do catcher, passo de fase), atualize os parâmetros correspondentes em `max10_aging_top.sv`.

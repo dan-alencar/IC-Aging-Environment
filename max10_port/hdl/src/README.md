@@ -1,18 +1,18 @@
-# hdl/src/ — RTL and constraints
+# hdl/src/ — RTL, restrições e simulação
 
-Not populated yet — this is where front F1 (RTL) and front F2 (constraints/fitter
-flow) put their deliverables. Expected subdirectories, mirroring
-`../../../vivado/aging_study_nexys4ddr/src/`:
+```
+rtl/top/            max10_aging_top.sv       topo: PLL, sensor, controlador, UART, displays
+rtl/aging_sensor/   aging_sensor_core.sv     XOR + FFs (sys, ps, alarm) do sensor
+                    critical_path_chain.sv   cadeia de 50 LUTs (fiftyfivenm_lcell_comb)
+                    scc_controller.sv        laco continuo: varre, trava, devolve a fase, repete
+                    alarm_filter.sv          filtro do alarme em amostras do catcher (C6)
+rtl/uart/           uart_packet_sender.sv    pacote de telemetria v2 (docs/telemetry_v2.md)
+                    uart_tx.sv               transmissor 115200 8N1
+rtl/display/        hex7seg.sv               slack_count em 4 displays de 7 segmentos (hex)
+constraints/        max10_aging.sdc          timing (set_max_delay do XOR, false paths justificados)
+                    sensor_placement.qsf     posicao travada do sensor (gerado, C8)
+sim/                testbenches e modelos comportamentais (so simulacao; ver ../../docs/verificacao.md)
+```
 
-- `rtl/top/` — top-level module.
-- `rtl/aging_sensor/` — the ported sensor: PLL phase-sweep controller, metastability
-  sampler, critical-path element(s).
-- `rtl/uart/` — telemetry packet serializer / UART (or JTAG UART) interface.
-- `rtl/display/` (optional) — if the port keeps a 7-segment/LED debug readout.
-- `constraints/` — `.sdc` (timing exceptions for the intentionally-violated sensor
-  path) and the `.qsf` location assignments that pin the sensor's placement, per
-  front F2's reproducibility requirement.
-
-The project's single `.qsf` lives in the parent directory (`max10_aging_top.qsf`);
-`scripts/check_layout.sh` checks for `src/rtl/top/max10_aging_top.sv` and
-`src/constraints/max10_aging.sdc`.
+O `.qsf` unico do projeto fica em `hdl/` (`max10_aging_top.qsf`). Suíte de testes:
+`bash scripts/run_sim.sh` (a partir de `hdl/`). Pacote de telemetria: `../../docs/telemetry_v2.md`.

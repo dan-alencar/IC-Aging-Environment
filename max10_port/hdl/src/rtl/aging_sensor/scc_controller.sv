@@ -15,6 +15,10 @@
 //              RETURN (phaseupdown=1, devolve EXATAMENTE a mesma contagem de
 //              passos; a fase da PLL volta a origem) -> SETTLE -> GAP -> ...
 //
+//            Convencao de sentido: "avancar" = phaseupdown=0 = c1 (psclk) ganha
+//            fase positiva, +1 passo (96,154 ps) por pedido; "recuar" = phaseupdown=1.
+//            slack_count = numero de passos avancados ate o alarme confirmado.
+//
 //            Resultado travado: slack_count so muda quando uma medicao BOA
 //            termina; durante a varredura o display/UART mostram o ultimo
 //            valor valido (nao o contador intermediario).

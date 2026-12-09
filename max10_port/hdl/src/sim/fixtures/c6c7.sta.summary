@@ -1,0 +1,25 @@
+------------------------------------------------------------
+Timing Analyzer Summary  (TRECHO do build c6c7, medido em 1 dez 2026; so as linhas usadas pelos testes)
+------------------------------------------------------------
+
+Type  : Slow 1200mV 85C Model Setup 'u_aging_pll|altpll_component|auto_generated|pll1|clk[2]'
+Slack : 0.402
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Setup 'clk50'
+Slack : 4.771
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Setup 'u_aging_pll|altpll_component|auto_generated|pll1|clk[0]'
+Slack : 166.702
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Setup 'u_aging_pll|altpll_component|auto_generated|pll1|clk[0]'
+Slack : 169.266
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Setup 'u_aging_pll|altpll_component|auto_generated|pll1|clk[0]'
+Slack : 186.779
+TNS   : 0.000
+
+------------------------------------------------------------

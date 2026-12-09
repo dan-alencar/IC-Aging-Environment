@@ -27,6 +27,9 @@ module max10_top_tb;
     // O detector de saturacao do controlador precisa conhecer o catcher REAL da PLL
     // (no projeto, max10_aging_top.sv repete C_PS=2500 = clk2_phase_shift de aging_pll.v).
     defparam dut.u_scc_controller.C_PS = `CATCHER_PS;
+`ifdef PIN_MODE
+    defparam dut.CHAIN_PIN_MODE = `PIN_MODE;   // C8 experimental: 4 entradas de cada LUT ligadas ao mesmo no
+`endif
 
     // ---- receptor UART 115200 8N1 (434 ciclos de 20 ns por bit) + decodificador do pacote v2 (C7) ----
     localparam integer BIT_PS = 434 * 20000;

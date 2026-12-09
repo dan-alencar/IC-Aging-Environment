@@ -9,37 +9,28 @@
 //            inversores a cada ciclo -- similar ao "critical_path_start"
 //            mencionado na Fig. 8 do artigo de referencia.
 //
-// Observacao importante sobre esta etapa:
-//   O controlador SCC (scc_controller) ja esta integrado e aciona
-//   dinamicamente phasestep/phaseupdown, avancando a fase do psclk
-//   enquanto o alarme do sensor estiver em LOW. O passo de fase desta
-//   PLL (Quartus, MAX 10) e vco_phase_shift_step = 96 (aging_pll.v),
-//   que o Fitter realiza com VCO 1300 MHz, M=26 => 1/8 do periodo do VCO =
-//   96,154 ps: e o PISO do MAX 10 (relatorio de revisao, C4). O MMCM da
-//   Xilinx da 19,8 ps -- nao e a origem dos 96 ps. Ao converter slack_count
-//   para ps no host/UART, use STEP_PS = 96,154 ps/incremento (confirmar o
-//   valor efetivo no fit.rpt)
-//
-//   phasecounterselect = 3'b011 seleciona o contador c1 (psclk) como
-//   alvo do deslocamento de fase (000=todos os C, 001=M, 010=C0,
-//   011=C1, 100=C2 -- Intel MAX 10 Clocking and PLL User Guide).
-//
-//   u_scc_controller.pll_locked precisa estar conectado a pll_locked
-//   (saida 'locked' da PLL): sem essa conexao, o Quartus amarra a
-//   entrada em GND por padrao, rst_i fica preso em 1 para sempre, e a
-//   FSM nunca sai de S_IDLE (sintoma: LEDs de debug presos, slack_count
-//   sempre 0). O Connectivity Check do Quartus aponta isso explicitamente
-//   se acontecer de novo ("port ... not connected by instance").
-//
-//   v3 (C2/C3): o scc_controller agora e um laco continuo (varre, trava,
-//   devolve a fase, repete). slack_count mostra a ULTIMA medicao valida.
-//   catcher_clk em 2,5 ns (antes 10 ns, que saturava a leitura em 1065).
-//
-//   ATENCAO -- HISTORICO: ambas as correcoes acima (phasecounterselect
-//   e a conexao de pll_locked) ja foram feitas, perdidas por uma
-//   reextracao acidental do .zip original do projeto por cima da copia
-//   corrigida, e reaplicadas aqui. Antes de editar este arquivo a partir
-//   de uma copia nova, confirme que essas duas coisas estao presentes.
+// Pontos que quem mexe neste arquivo precisa saber:
+//   * Laco continuo (C2/C3): scc_controller varre a fase do psclk (phaseupdown=0
+//     = AVANCAR, +1 passo por pedido) ate o alarme confirmado, trava o resultado,
+//     devolve a fase e repete. slack_count mostra a ULTIMA medicao valida.
+//   * Passo de fase (C4): aging_pll.v pede vco_phase_shift_step = 96; o Fitter
+//     realiza com VCO 1300 MHz (M=26), passo = 1/8 do periodo do VCO = 96,154 ps,
+//     o PISO do MAX 10 (nao e herdado do Xilinx, cujo MMCM da 19,8 ps). Conferir
+//     o valor efetivo no fit.rpt (PLL Summary). O host NAO usa constante: o
+//     pacote UART v2 leva STEP_PS (docs/telemetry_v2.md).
+//   * catcher_clk em 2,5 ns (26 passos; antes 10 ns, que saturava a leitura).
+//   * Filtro de alarme (C6): o alarme so muda 1x por ciclo do catcher (5 MHz);
+//     o controlador exige ALARM_FILTER_SAMPLES amostras CONSECUTIVAS do catcher.
+//   * phasecounterselect = 3'b011 seleciona o contador C1 (psclk) como alvo do
+//     deslocamento (000=todos, 001=M, 010=C0, 011=C1, 100=C2 -- MAX 10 Clocking
+//     and PLL User Guide).
+//   * u_scc_controller.pll_locked DEVE estar ligado a 'locked' da PLL: sem isso o
+//     Quartus amarra a entrada em GND, rst_i fica preso em 1 e a FSM nunca sai de
+//     S_IDLE (sintoma: LEDs de debug presos, slack_count sempre 0). O Connectivity
+//     Check do Quartus avisa ("port ... not connected by instance").
+//   * Historico: phasecounterselect e pll_locked ja foram perdidos uma vez por uma
+//     reextracao do .zip antigo por cima da copia corrigida. Ao editar a partir de
+//     uma copia nova, confirme que as duas coisas estao presentes.
 // ============================================================================
 
 module max10_aging_top #(
@@ -54,7 +45,10 @@ module max10_aging_top #(
     parameter integer STEP_X1000 = 96154,
     parameter integer MAX_STEPS  = (T_PS * 1000 + STEP_X1000 / 2) / STEP_X1000,
     // C6: amostras consecutivas do catcher_clk exigidas para confirmar o alarme
-    parameter integer ALARM_FILTER_SAMPLES = 4
+    parameter integer ALARM_FILTER_SAMPLES = 4,
+    // C8 (EXPERIMENTAL): 0 = cadeia atual (so dataa); 1 = as 4 entradas de cada LUT ligadas ao mesmo no.
+    // Ver critical_path_chain.sv. Padrao 0 = netlist identico ao validado em placa.
+    parameter integer CHAIN_PIN_MODE = 0
 )(
     input  wire clk50,               // MAX10_CLK1_50: oscilador on-board de 50 MHz
     input  wire cpu_resetn,           // KEY0: botao fisico, ATIVO EM NIVEL BAIXO
@@ -125,7 +119,7 @@ module max10_aging_top #(
     );
 	 
 	 // ------------------------------------------------------------------
-    // Controlador SCC: avanca a fase do psclk ate o alarme disparar
+    // Controlador SCC: avanca a fase do psclk (phaseupdown=0) ate o alarme confirmado
     // ------------------------------------------------------------------
     // Geometria do sensor: parametros do topo (acima). Se algo mudar em
     // aging_pll.v, mude la: o detector de saturacao e o MAX_STEPS usam estes valores.
@@ -181,7 +175,8 @@ module max10_aging_top #(
 
     // Caminho critico: cadeia de 50 inversores (LUTs WYSIWYG)
     critical_path_chain #(
-        .NUM_STAGES (50)
+        .NUM_STAGES (50),
+        .PIN_MODE   (CHAIN_PIN_MODE)
     ) u_critical_path (
         .in  (launch),
         .out (critical_path_out)
