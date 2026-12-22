@@ -24,6 +24,7 @@ Política (C8): **um `.sof` por campanha** — guarde-o em `bitstreams/` (único
 ## Estrutura
 ```
 max10_aging_port.qpf / .qsf   projeto + atribuições (pinos, posicionamento, fontes)
+adc_tsd.qsys / adc_tsd/       IP Modular ADC Core (sensor de temperatura interno, 1o ADC); regenerar pelo Platform Designer se faltar
 aging_pll.v / .qip / .ppf     IP da PLL (deslocamento dinâmico de fase)
 src/rtl/                      top/, aging_sensor/, uart/, display/
 src/constraints/max10_aging.sdc   restrições de timing
@@ -38,6 +39,7 @@ scripts/build_bitstream.sh    compila + verificações (stuck-at, folga, versão
 scripts/check_layout.sh       confere que os scripts/layout existem e têm sintaxe válida
 scripts/dut_size_run.py       teste na placa: slack x tamanho da cadeia (CHAIN_STAGES=25/50/75/100), precisa da placa + ESP32 com o sketch `esp32_uart_rx` (estatísticas em texto)
 scripts/calibration_run.py    teste na placa: calibração do catcher/saturação e repetibilidade (variantes de C_PS); precisa da placa + ESP32 com o sketch `esp32_uart_bridge` (bytes crus)
+scripts/medir.tcl            le slack + temperatura do nucleo pelo USB-Blaster, sem ESP32 (`quartus_stp -t scripts/medir.tcl NOME`, grava NOME.csv)
 scripts/serial_diag.py        lista portas COM e conta bytes recebidos (a ESP32 está enviando?)
 bitstreams/                   um .sof por campanha + .txt (criado por build_bitstream.sh --bitstream)
 ../docs/                      telemetry_v2.md (pacote UART), verificacao.md (suíte de testes), c8_reprodutibilidade.md, validacao_placa_2026-12-09.md

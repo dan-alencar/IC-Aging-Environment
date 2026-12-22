@@ -35,10 +35,10 @@ command -v iverilog >/dev/null || { echo "iverilog nao encontrado (Ubuntu/WSL: s
 PY=$(command -v python3 || command -v python || true)
 out="$(mktemp -d)"
 
-RTL_TOP="rtl/top/max10_aging_top.sv rtl/aging_sensor/aging_sensor_core.sv rtl/aging_sensor/critical_path_chain.sv rtl/aging_sensor/scc_controller.sv rtl/aging_sensor/alarm_filter.sv rtl/uart/uart_tx.sv rtl/uart/uart_packet_sender.sv rtl/display/hex7seg.sv"
+RTL_TOP="rtl/top/max10_aging_top.sv rtl/top/slack_probe.sv rtl/aging_sensor/aging_sensor_core.sv rtl/aging_sensor/critical_path_chain.sv rtl/aging_sensor/scc_controller.sv rtl/aging_sensor/alarm_filter.sv rtl/uart/uart_tx.sv rtl/uart/uart_packet_sender.sv rtl/display/hex7seg.sv"
 CTRL="rtl/aging_sensor/scc_controller.sv rtl/aging_sensor/alarm_filter.sv"
 UART="rtl/uart/uart_packet_sender.sv rtl/uart/uart_tx.sv"
-MODELS="sim/models/fiftyfivenm_lcell_comb_model.sv sim/models/aging_pll_model.sv"
+MODELS="sim/models/fiftyfivenm_lcell_comb_model.sv sim/models/aging_pll_model.sv sim/models/temp_probe_model.sv"
 
 NAMES=(); LVL=(); CMDS=()
 reg() { NAMES+=("$1"); LVL+=("$2"); CMDS+=("$3"); }          # nome, nivel, comando (avaliado em $SRC)

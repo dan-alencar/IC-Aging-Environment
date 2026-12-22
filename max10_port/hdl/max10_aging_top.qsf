@@ -115,6 +115,11 @@ set_global_assignment -name SYSTEMVERILOG_FILE src/rtl/aging_sensor/critical_pat
 set_global_assignment -name SYSTEMVERILOG_FILE src/rtl/aging_sensor/aging_sensor_core.sv
 set_global_assignment -name SYSTEMVERILOG_FILE src/rtl/top/max10_aging_top.sv
 set_global_assignment -name QIP_FILE aging_pll.qip
+set_global_assignment -name VERILOG_FILE src/rtl/top/temp_monitor.v
+set_global_assignment -name SYSTEMVERILOG_FILE src/rtl/top/slack_probe.sv
+set_global_assignment -name QIP_FILE adc_tsd/synthesis/adc_tsd.qip
+set_location_assignment PIN_N5 -to adc_clk_10
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to adc_clk_10
 set_location_assignment PIN_H2 -to ~ALTERA_TMS~
 set_location_assignment PIN_G2 -to ~ALTERA_TCK~
 set_location_assignment PIN_L4 -to ~ALTERA_TDI~

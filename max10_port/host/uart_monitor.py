@@ -11,7 +11,7 @@ Pacote de 15 bytes, little-endian, 115200 8N1 (detalhes em docs/telemetry_v2.md)
                             b3 alarm  b4 lock    b5 pll_lost  b6 calibrated  b7 =0
     8     step_err (u8)     passos sem queda de phasedone observada (satura em 255)
     9-10  STEP_PS (u16)     passo de fase em centesimos de ps (9615 = 96,15 ps)
-    11-12 TSD (u16)         reservado (temperatura do nucleo, F3): 0 por enquanto
+    11-12 TSD (u16)         temperatura do nucleo: codigo do ADC x 16 (0 = sem leitura)
     13-14 CRC16-Modbus (poly 0xA001, init 0xFFFF) sobre os bytes 0..12
 
 Um pacote por medida + um pacote de "heartbeat" a cada 1 s (mesma seq).
@@ -44,6 +44,20 @@ FLAG_NAMES = ["valid", "sat_hi", "out_of_range", "alarm", "lock", "pll_lost", "c
 CSV_HEADER = ["timestamp", "seq", "count", "slack_ns", "valid", "sat_hi", "out_of_range",
               "alarm", "lock", "pll_lost", "calibrated", "step_err", "step_ps", "tsd",
               "lost_packets", "heartbeat"]
+
+
+# (temperatura C, codigo do ADC): MAX 10 ADC User Guide, Temperature Measurement Code Conversion
+TSD_TABLE = [(20, 3688), (25, 3677), (30, 3666), (35, 3656), (40, 3643), (45, 3636), (50, 3625), (55, 3610), (60, 3595), (65, 3590), (70, 3576), (75, 3561), (80, 3550), (85, 3542)]
+
+
+def tsd_to_c(tsd):
+    """Codigo x 16 -> graus C (interpolado; extrapola fora de 20-85 C). None se nao ha leitura."""
+    if not tsd:
+        return None
+    c = tsd / 16.0
+    for (t0, c0), (t1, c1) in zip(TSD_TABLE, TSD_TABLE[1:]):
+        if c >= c1 or t1 == TSD_TABLE[-1][0]:
+            return t0 + (c0 - c) * (t1 - t0) / (c0 - c1)
 
 
 def crc16_modbus(data):
@@ -124,7 +138,7 @@ COMPAT_HEADER = ["time_sec", "oven_temp_c", "oven_setpoint_c", "oven_output_pct"
 def compat_row(t_sec, f):
     """Linha no formato compativel com o Artix. t_sec = segundos desde o inicio da captura."""
     valid = f["valid"] and not f["out_of_range"]
-    return [f"{t_sec:.3f}", "", "", "", "", "", f["tsd"] if f["tsd"] else "",
+    return [f"{t_sec:.3f}", "", "", "", "", "", f"{tsd_to_c(f['tsd']):.2f}" if f["tsd"] else "",
             f["count"] if valid else "", "",
             f["seq"], f["valid"], f["sat_hi"], f["out_of_range"], f["alarm"], f["lock"], f["pll_lost"],
             f["calibrated"], f["step_err"], f"{f['step_ps']:.2f}", f"{f['count'] * f['step_ps'] / 1000:.3f}",
@@ -167,6 +181,7 @@ def fmt(f):
     if not f["lock"]:
         warn.append("sem_lock")
     return (f"seq={f['seq']} count={n} (0x{n:04X}) = {n * f['step_ps'] / 1000:.2f} ns | "
+            + (f"T={tsd_to_c(f['tsd']):.1f} C | " if f.get("tsd") else "") +
             f"valid={f['valid']} alarm={f['alarm']} calibrated={f['calibrated']} lock={f['lock']}"
             + (" | HB" if f.get("heartbeat") else "")
             + (f" | perdidos={f['lost_packets']}" if f.get("lost_packets") else "")
@@ -218,6 +233,9 @@ def selftest():
     buf = bytearray(b"\x12\x34\xA5") + build_frame(5, 0xA55A, 0x41) + build_frame(6, 1900, 0x41)
     fr, disc = parse_frames(buf)
     check("lixo descartado; A5 5A dentro dos dados (count=0xA55A) nao quebra", len(fr) == 2 and fr[0]["count"] == 0xA55A)
+
+    check("temperatura: codigo 3666,0 -> 30,0 C; 3542 -> 85 C; 0 -> sem leitura",
+          tsd_to_c(3666 * 16) == 30.0 and tsd_to_c(3542 * 16) == 85.0 and tsd_to_c(0) is None)
 
     # pacote em pedacos
     p = build_frame(7, 1234, 0x41)
@@ -452,7 +470,7 @@ def live(port, baud, csv_path, demo=False, seconds=0.0, png=None, window_s=30.0,
             alerts = [k for k in ("sat_hi", "out_of_range", "pll_lost") if last[k]] + (["step_err=%d" % last["step_err"]] if last["step_err"] else [])
             L += ["", "AVISOS: " + (", ".join(alerts) if alerts else "nenhum")]
             L += ["", f"pacotes ok     {s['ok']}", f"perdidos (seq) {s['lost']}", f"bytes descart. {s['bad']}", f"heartbeats     {s['hb']}",
-                  f"taxa media     {s['ok'] / max(1e-3, time.time() - t0):.0f} pac/s", f"tsd (nucleo)   {last['tsd']} (reservado)"]
+                  f"taxa media     {s['ok'] / max(1e-3, time.time() - t0):.0f} pac/s", f"T nucleo       {tsd_to_c(last['tsd']):.1f} C" if last["tsd"] else "T nucleo       sem leitura"]
             if idle > 2:
                 L += ["", f"*** SEM DADOS HA {idle:.0f} s ***"]
         elif not s["err"]:

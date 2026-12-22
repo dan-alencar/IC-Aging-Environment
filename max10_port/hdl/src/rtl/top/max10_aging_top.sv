@@ -53,6 +53,7 @@ module max10_aging_top #(
     parameter integer CHAIN_STAGES   = 50
 )(
     input  wire clk50,               // MAX10_CLK1_50: oscilador on-board de 50 MHz
+    input  wire adc_clk_10,           // ADC_CLK_10: 10 MHz on-board (PIN_N5), so para o ADC de temperatura
     input  wire cpu_resetn,           // KEY0: botao fisico, ATIVO EM NIVEL BAIXO
     output wire alarm,                // saida do sensor: erosao de slack / falha de timing
     output wire pll_locked,           // sinal de depuracao: indica se a PLL travou (locked)
@@ -196,6 +197,30 @@ module max10_aging_top #(
 
     assign alarm = alarm_w;
 
+    // ------------------------------------------------------------------
+    // F3: temperatura do nucleo (TSD interno, ADC1) e sonda JTAG que
+    // publica slack + temperatura juntos (scripts/medir.tcl)
+    // ------------------------------------------------------------------
+    wire [15:0] temp_code_x16;
+
+    temp_monitor u_temp (
+        .clk_50    (clk50),
+        .clk_10    (adc_clk_10),
+        .code_x16  (temp_code_x16),
+        .heartbeat ()
+    );
+
+    slack_probe u_slack_probe (
+        .clk           (clk50),
+        .reset         (reset),
+        .meas_seq      (meas_seq),
+        .slack_count   (slack_count),
+        .flags         (scc_flags),
+        .lock          (scc_lock_ok),
+        .step_err      (step_err),
+        .temp_code_x16 (temp_code_x16)
+    );
+
     // Probes de depuracao (uteis para observar no Signal Tap depois)
     assign launch_probe          = launch;
     assign critical_path_probe   = critical_path_out;
@@ -220,7 +245,7 @@ module max10_aging_top #(
         .alarm        (alarm_sync_w),   // C7: alarm SINCRONIZADO (antes: bruto, de outro dominio)
         .lock         (scc_lock_ok),
         .step_err     (step_err),
-        .tsd          (16'h0000),        // reservado p/ F3 (ADC TSD)
+        .tsd          (temp_code_x16),   // F3: codigo do ADC TSD x 16 (docs/telemetry_v2.md)
         .uart_txd     (uart_txd)
     );
 

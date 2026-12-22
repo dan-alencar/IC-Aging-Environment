@@ -18,6 +18,9 @@
 # Clock de entrada: MAX10_CLK1_50, 50 MHz (periodo de 20 ns)
 create_clock -name clk50 -period 20.000 [get_ports {clk50}]
 
+# ADC_CLK_10: 10 MHz, alimenta so a PLL do ADC de temperatura
+create_clock -name clk_10 -period 100.000 [get_ports {adc_clk_10}]
+
 # Deriva automaticamente os clocks de saida da PLL (c0, c1, c2) a partir
 # da definicao acima
 derive_pll_clocks
