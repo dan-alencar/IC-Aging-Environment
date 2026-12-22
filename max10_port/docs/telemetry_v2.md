@@ -12,7 +12,7 @@
 | 7 | flags | b0 valid · b1 sat_hi · b2 fora_de_faixa (timeout ou alarme na origem) · b3 alarm (já filtrado) · b4 lock da PLL · b5 pll_lost · b6 calibrated · b7 = 0 |
 | 8 | step_err (u8) | passos em que **não** se viu `phasedone` cair; satura em 255. Informativo |
 | 9–10 | STEP_PS (u16) | passo de fase em centésimos de ps (96,15 ps → 9615). O host usa este valor, não uma constante |
-| 11–12 | TSD (u16) | reservado para a temperatura do núcleo (F3). Hoje sempre 0 |
+| 11–12 | TSD (u16) | temperatura do núcleo: código do ADC (TSD) × 16. 0 = ainda sem leitura. Conversão para °C em `host/uart_monitor.py` (`tsd_to_c`) |
 | 13–14 | CRC16 | CRC-16/MODBUS (poly 0xA001 refletido, init 0xFFFF) sobre os bytes 0..12, gravado em LE |
 
 Mesmo CRC do app do Artix (`protocol.py`: `compute_crc16_modbus`, little-endian). Vetor de teste:

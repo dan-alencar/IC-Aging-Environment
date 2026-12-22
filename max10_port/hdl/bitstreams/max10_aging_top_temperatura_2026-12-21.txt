@@ -1,0 +1,5 @@
+arquivo:  max10_aging_top_temperatura_2026-12-21.sof
+base:     6559ab9 (branch max10-de10lite-port) + leitura de temperatura (temp_monitor.v, slack_probe.sv)
+quartus:  25.1std.0 Build 1129 Lite
+sha256:   7bffc8c41327b7b1950f378762b5b892c1405d3001ad95d4bc632f1a8fbd1f3a
+setup clk[2] slow85C: 0.405 ns | atraso da cadeia (STA 85C): 31.967 ns

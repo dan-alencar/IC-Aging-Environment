@@ -16,7 +16,7 @@ module max10_top_tb;
     wire [6:0] hex0, hex1, hex2, hex3;
     wire dbg_phasedone, dbg_idle, dbg_step, dbg_wait_low, dbg_wait_high, dbg_done, dbg_alarm_sync;
 
-    max10_aging_top dut (.clk50(clk50), .cpu_resetn(cpu_resetn), .alarm(alarm),
+    max10_aging_top dut (.clk50(clk50), .adc_clk_10(1'b0), .cpu_resetn(cpu_resetn), .alarm(alarm),
         .pll_locked(pll_locked), .calibrated(calibrated), .uart_txd(uart_txd),
         .hex0(hex0), .hex1(hex1), .hex2(hex2), .hex3(hex3),
         .dbg_phasedone(dbg_phasedone), .dbg_idle(dbg_idle), .dbg_step(dbg_step),
@@ -101,6 +101,7 @@ module max10_top_tb;
         if (last_flags[1] !== exp_sat[0])       begin errors = errors + 1; $display("FALHA: flag sat"); end
         if (last_flags[0] !== ~exp_sat[0])      begin errors = errors + 1; $display("FALHA: valid (esperado %0d: saturada => invalida)", ~exp_sat[0]); end
         if (last_flags[4] !== 1'b1)             begin errors = errors + 1; $display("FALHA: bit lock"); end
+        if ({f[12], f[11]} != 16'hE520)         begin errors = errors + 1; $display("FALHA: temperatura no pacote"); end
         if (last_flags[7] !== 1'b0)             begin errors = errors + 1; $display("FALHA: bit reservado"); end
         if (errors == 0) $display("PASS"); else $display("FAIL");
         $finish;

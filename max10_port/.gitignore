@@ -22,3 +22,7 @@ hdl/simulation/
 # Backups criados pelos scripts de posicionamento do sensor
 *.before_sensor_placement
 *.before_back_annotate
+
+# Platform Designer (ADC)
+hdl/.qsys_edit/
+*.sopcinfo
